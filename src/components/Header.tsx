@@ -15,9 +15,14 @@ export type AppRoute =
   | '/contact'
   | '/admin';
 
+export interface NavigateOptions {
+  productCategory?: string;
+  trackRefId?: string;
+}
+
 interface HeaderProps {
   currentRoute: AppRoute;
-  onNavigate: (route: AppRoute) => void;
+  onNavigate: (route: AppRoute, options?: NavigateOptions) => void;
   companyName: string;
 }
 
@@ -34,14 +39,24 @@ export const Header: React.FC<HeaderProps> = ({ currentRoute, onNavigate }) => {
         setOpenMenu(null);
       }
     };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpenMenu(null);
+        setMobileOpen(false);
+      }
+    };
     document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
   }, []);
 
-  const go = (route: AppRoute) => {
+  const go = (route: AppRoute, options?: NavigateOptions) => {
     setMobileOpen(false);
     setOpenMenu(null);
-    onNavigate(route);
+    onNavigate(route, options);
   };
 
   const toggleMenu = (key: DropdownKey) => {
@@ -178,21 +193,21 @@ export const Header: React.FC<HeaderProps> = ({ currentRoute, onNavigate }) => {
                 <div className="absolute left-0 top-full mt-2 w-60 bg-white border border-slate-200 rounded-lg shadow-lg py-1.5 z-50">
                   <button
                     type="button"
-                    onClick={() => go('/products')}
+                    onClick={() => go('/products', { productCategory: 'all' })}
                     className="w-full text-left px-4 py-2 text-sm font-semibold text-[#0F2D6B] hover:bg-slate-50"
                   >
                     All 9 FMCG Categories
                   </button>
                   <button
                     type="button"
-                    onClick={() => go('/products')}
+                    onClick={() => go('/products', { productCategory: 'grocery-staples' })}
                     className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
                   >
                     Grocery, Staples &amp; Edible Oils
                   </button>
                   <button
                     type="button"
-                    onClick={() => go('/products')}
+                    onClick={() => go('/products', { productCategory: 'spices-masala' })}
                     className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
                   >
                     Spices, Tea &amp; Dairy Products

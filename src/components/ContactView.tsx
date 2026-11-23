@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { CheckCircle2, Mail, MapPin, MessageSquare, Phone } from 'lucide-react';
 import { INDIA_LOCATIONS } from '../data/indiaLocations';
-import { submitEnquiry } from '../services/firestoreService';
+import { submitEnquiryDb } from '../services/databaseService';
 import type { EnquiryRecord, WebsiteSettings } from '../types';
 
 interface ContactViewProps {
@@ -30,7 +30,7 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings }) => {
     }
     setSubmitting(true);
     try {
-      const id = await submitEnquiry({
+      const id = await submitEnquiryDb({
         name,
         mobile: cleanMob,
         email,

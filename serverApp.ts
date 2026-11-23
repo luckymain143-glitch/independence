@@ -1,10 +1,37 @@
 import crypto from 'crypto';
-import express from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import fs from 'fs';
 import helmet from 'helmet';
 import nodemailer from 'nodemailer';
 import path from 'path';
+import { ZodError } from 'zod';
+import {
+  ApplicationStatusSchema,
+  ApplicationSubmitSchema,
+  checkSupabaseHealth,
+  deleteProductPg,
+  deleteTerritoryPg,
+  downloadPrivateDocumentBytesPg,
+  EnquirySubmitSchema,
+  getAdminOverviewPg,
+  getApplicationDocumentsPg,
+  getPublicBootstrapPg,
+  logNotificationPg,
+  lookupTrackingRecordPg,
+  resolveActiveAdminRolePg,
+  seedDefaultCatalogPg,
+  submitEnquiryPg,
+  submitPartnerApplicationPg,
+  updateApplicationWorkflowPg,
+  updateEnquiryStatusPg,
+  upsertAdminUserPg,
+  upsertInvestmentSettingPg,
+  upsertProductPg,
+  upsertTerritoryPg,
+  upsertWebsiteSettingsPg,
+  verifyApplicationDocumentPg,
+} from './server/supabaseService.ts';
 
 const DEFAULT_BOOTSTRAPPED_ADMIN = 'luckymain143@gmail.com';
 const OTP_TTL_MS = 5 * 60 * 1000;
@@ -61,6 +88,29 @@ function computeChallengeToken(cleanRef: string, cleanMobile: string): string {
     .slice(0, 24);
 }
 
+function computeVerifiedTrackingProof(cleanRef: string, cleanMobile: string, windowSlot: number): string {
+  return crypto
+    .createHmac('sha256', getChallengeSecret())
+    .update(`verified__${cleanRef}__${cleanMobile}__${windowSlot}`)
+    .digest('hex')
+    .slice(0, 32);
+}
+
+function issueVerifiedTrackingProof(cleanRef: string, cleanMobile: string): string {
+  const slot = Math.floor(Date.now() / (10 * 60 * 1000));
+  return `${slot}.${computeVerifiedTrackingProof(cleanRef, cleanMobile, slot)}`;
+}
+
+function isValidTrackingProof(proof: string | undefined, cleanRef: string, cleanMobile: string): boolean {
+  if (!proof || !proof.includes('.')) return false;
+  const [slotStr, sig] = proof.split('.');
+  const slot = Number(slotStr);
+  const currentSlot = Math.floor(Date.now() / (10 * 60 * 1000));
+  if (!Number.isInteger(slot) || slot < currentSlot - 1 || slot > currentSlot) return false;
+  const expected = computeVerifiedTrackingProof(cleanRef, cleanMobile, slot);
+  return constantTimeEqual(sig || '', expected);
+}
+
 function constantTimeEqual(a: string, b: string): boolean {
   const bufA = Buffer.from(a);
   const bufB = Buffer.from(b);
@@ -68,9 +118,18 @@ function constantTimeEqual(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
+type AdminRole = 'super_admin' | 'operations_admin' | 'territory_manager' | 'reviewer';
+const ALL_ADMIN_ROLES: AdminRole[] = [
+  'super_admin',
+  'operations_admin',
+  'territory_manager',
+  'reviewer',
+];
+
 async function verifyFirebaseAdminBearer(authHeader: string | undefined): Promise<{
   ok: boolean;
   email?: string;
+  role?: AdminRole;
   reason?: string;
 }> {
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -94,26 +153,88 @@ async function verifyFirebaseAdminBearer(authHeader: string | undefined): Promis
       return { ok: false, reason: 'Invalid or expired Firebase ID token.' };
     }
     const data = (await res.json()) as {
-      users?: Array<{ email?: string; emailVerified?: boolean }>;
+      users?: Array<{
+        localId?: string;
+        email?: string;
+        emailVerified?: boolean;
+        disabled?: boolean;
+      }>;
     };
     const user = data.users?.[0];
-    if (!user || !user.emailVerified || !user.email) {
-      return { ok: false, reason: 'Verified admin email is required.' };
+    if (!user || user.disabled || !user.emailVerified || !user.email) {
+      return { ok: false, reason: 'Active, email-verified Firebase account is required.' };
     }
-    const allowedEmails = new Set<string>([
-      DEFAULT_BOOTSTRAPPED_ADMIN,
-      ...(process.env.EXTRA_ADMIN_EMAILS || '')
+    const emailLower = user.email.toLowerCase();
+    if (emailLower === DEFAULT_BOOTSTRAPPED_ADMIN) {
+      return { ok: true, email: user.email, role: 'super_admin' };
+    }
+    const extraEnvAdmins = new Set<string>(
+      (process.env.EXTRA_ADMIN_EMAILS || '')
         .split(',')
         .map((e) => e.trim().toLowerCase())
-        .filter(Boolean),
-    ]);
-    if (!allowedEmails.has(user.email.toLowerCase())) {
-      return { ok: false, reason: 'Account is not authorized for notification dispatch.' };
+        .filter(Boolean)
+    );
+    if (extraEnvAdmins.has(emailLower)) {
+      return { ok: true, email: user.email, role: 'operations_admin' };
     }
-    return { ok: true, email: user.email };
+    const dbRole = await resolveActiveAdminRolePg(emailLower, user.localId);
+    if (!dbRole.active || !dbRole.role) {
+      return { ok: false, reason: 'Account is not authorized as an active administrator.' };
+    }
+    return { ok: true, email: user.email, role: dbRole.role };
   } catch {
     return { ok: false, reason: 'Token lookup verification failed.' };
   }
+}
+
+function requireAdminRole(allowedRoles: AdminRole[]) {
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    const check = await verifyFirebaseAdminBearer(req.headers.authorization);
+    if (!check.ok || !check.email || !check.role) {
+      res.status(403).json({ error: check.reason || 'Administrator authorization required.' });
+      return;
+    }
+    if (!allowedRoles.includes(check.role)) {
+      res.status(403).json({
+        error: `Insufficient role permissions (${check.role}).`,
+      });
+      return;
+    }
+    res.locals.adminEmail = check.email;
+    res.locals.adminRole = check.role;
+    next();
+  };
+}
+
+const requireAdmin = requireAdminRole(ALL_ADMIN_ROLES);
+
+function sendDbError(res: Response, err: unknown): Response {
+  if (err instanceof ZodError) {
+    return res.status(400).json({
+      error: `Validation failed: ${err.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`,
+    });
+  }
+  const msg = err instanceof Error ? err.message : 'Database operation failed.';
+  if (msg.includes('SUPABASE_NOT_CONFIGURED')) {
+    return res.status(503).json({
+      code: 'SUPABASE_NOT_READY',
+      error:
+        'Supabase PostgreSQL is not configured yet. Set SUPABASE_URL and SUPABASE_SECRET_KEY (or SUPABASE_SERVICE_ROLE_KEY) in server environment variables and run migrations.',
+    });
+  }
+  if (msg.includes('DUPLICATE_APPLICATION:')) {
+    return res.status(409).json({
+      code: 'DUPLICATE_APPLICATION',
+      error: msg.replace('DUPLICATE_APPLICATION:', '').trim(),
+    });
+  }
+  if (msg.includes('relation') || msg.includes('schema cache')) {
+    return res.status(503).json({
+      code: 'SUPABASE_SCHEMA_MISSING',
+      error: `Supabase PostgreSQL schema has not been applied yet: ${msg}`,
+    });
+  }
+  return res.status(500).json({ error: msg });
 }
 
 export function isSmtpConfigured(): boolean {
@@ -133,6 +254,132 @@ export function isSmsConfigured(): boolean {
   return Boolean(process.env.SMS_PROVIDER_API_KEY && process.env.SMS_SENDER_ID);
 }
 
+async function dispatchNotificationsInternal(params: {
+  eventType: string;
+  applicationRefId: string;
+  email?: string;
+  mobile?: string;
+  applicantName?: string;
+  category?: string;
+  remarks?: string;
+}): Promise<
+  Array<{ channel: 'email' | 'sms' | 'whatsapp'; status: 'sent' | 'not_configured' | 'failed'; detail: string }>
+> {
+  const cleanRef = params.applicationRefId;
+  const cleanEvent = params.eventType;
+  const cleanEmail = (params.email || '').trim();
+  const cleanMobile = (params.mobile || '').replace(/\D/g, '');
+  const safeName = String(params.applicantName || 'Partner').replace(/[\r\n]/g, ' ').slice(0, 100);
+  const safeCategory = String(params.category || 'FMCG').replace(/[^a-zA-Z0-9_ -]/g, '').slice(0, 40);
+  const safeRemarks = String(params.remarks || '').slice(0, 400);
+
+  const results: Array<{
+    channel: 'email' | 'sms' | 'whatsapp';
+    status: 'sent' | 'not_configured' | 'failed';
+    detail: string;
+  }> = [];
+
+  if (cleanEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) && isSmtpConfigured()) {
+    try {
+      const transporter = nodemailer.createTransport({
+        host: process.env.SMTP_HOST,
+        port: Number(process.env.SMTP_PORT) || 587,
+        secure: Number(process.env.SMTP_PORT) === 465,
+        auth: {
+          user: process.env.SMTP_USER,
+          pass: process.env.SMTP_PASS,
+        },
+      });
+      await transporter.sendMail({
+        from: process.env.SMTP_FROM,
+        to: cleanEmail,
+        subject: `INDEPENDENCE FMCG – ${cleanEvent} (${cleanRef})`,
+        text: `Dear ${safeName},\n\nUpdate for your ${safeCategory} application (${cleanRef}): ${cleanEvent}.\n${safeRemarks ? `Remarks: ${safeRemarks}\n` : ''}\nTrack your application anytime on the INDEPENDENCE FMCG Tracking Portal.\n\nRegards,\nINDEPENDENCE FMCG Partner Onboarding Team`,
+      });
+      results.push({
+        channel: 'email',
+        status: 'sent',
+        detail: `Email dispatched via SMTP (${process.env.SMTP_HOST})`,
+      });
+    } catch (err) {
+      results.push({
+        channel: 'email',
+        status: 'failed',
+        detail: err instanceof Error ? err.message : 'SMTP delivery error',
+      });
+    }
+  } else {
+    results.push({
+      channel: 'email',
+      status: 'not_configured',
+      detail: 'SMTP credentials (SMTP_HOST, SMTP_USER, SMTP_PASS, SMTP_FROM) are not configured.',
+    });
+  }
+
+  if (cleanMobile.length >= 10 && isWhatsappConfigured()) {
+    try {
+      const phoneId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+      const waRes = await fetch(`https://graph.facebook.com/v20.0/${phoneId}/messages`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${process.env.WHATSAPP_API_TOKEN}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          messaging_product: 'whatsapp',
+          to: cleanMobile.startsWith('91') ? cleanMobile : `91${cleanMobile}`,
+          type: 'text',
+          text: {
+            body: `INDEPENDENCE FMCG Update: Application ${cleanRef} - ${cleanEvent}.${safeRemarks ? ` Note: ${safeRemarks}` : ''}`,
+          },
+        }),
+      });
+      if (waRes.ok) {
+        results.push({
+          channel: 'whatsapp',
+          status: 'sent',
+          detail: 'WhatsApp message accepted by Meta Cloud API.',
+        });
+      } else {
+        results.push({
+          channel: 'whatsapp',
+          status: 'failed',
+          detail: `WhatsApp API returned HTTP ${waRes.status}`,
+        });
+      }
+    } catch (err) {
+      results.push({
+        channel: 'whatsapp',
+        status: 'failed',
+        detail: err instanceof Error ? err.message : 'WhatsApp delivery error',
+      });
+    }
+  } else {
+    results.push({
+      channel: 'whatsapp',
+      status: 'not_configured',
+      detail:
+        'WhatsApp Cloud API credentials (WHATSAPP_API_TOKEN, WHATSAPP_PHONE_NUMBER_ID) are not configured.',
+    });
+  }
+
+  // Persist masked notification audit logs into Supabase PostgreSQL when available
+  const maskedEmail = cleanEmail ? `${cleanEmail.slice(0, 2)}***@${cleanEmail.split('@')[1] || ''}` : '***';
+  const maskedMob = cleanMobile.length >= 4 ? `******${cleanMobile.slice(-4)}` : '******';
+  for (const r of results) {
+    await logNotificationPg({
+      channel: r.channel,
+      recipientMasked: r.channel === 'email' ? maskedEmail : maskedMob,
+      eventType: cleanEvent,
+      applicationRefId: cleanRef,
+      status: r.status,
+      detail: r.detail,
+    });
+  }
+
+  return results;
+}
+
 export function createApiApp(): express.Express {
   const app = express();
   app.set('trust proxy', 1);
@@ -148,11 +395,11 @@ export function createApiApp(): express.Express {
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     next();
   });
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '10mb' }));
 
   const generalApiLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 120,
+    max: 180,
     standardHeaders: true,
     legacyHeaders: false,
     message: { error: 'Too many requests, please try again shortly.' },
@@ -160,21 +407,31 @@ export function createApiApp(): express.Express {
 
   const sensitiveLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 20,
+    max: 25,
     standardHeaders: true,
     legacyHeaders: false,
-    message: { error: 'Verification or notification rate limit reached. Please retry shortly.' },
+    message: { error: 'Verification or submission rate limit reached. Please retry shortly.' },
   });
 
   app.use('/api', generalApiLimiter);
 
+  // ---------------------------------------------------------------------------
   // Health & Integration Status
-  app.get('/api/health', (_req, res) => {
+  // ---------------------------------------------------------------------------
+  app.get('/api/health', async (_req, res) => {
+    const db = await checkSupabaseHealth();
     res.json({
       ok: true,
       service: 'independence-fmcg-api',
+      primaryDatabase: 'supabase-postgresql',
+      database: db,
       timestamp: new Date().toISOString(),
     });
+  });
+
+  app.get('/api/db/health', async (_req, res) => {
+    const db = await checkSupabaseHealth();
+    res.status(db.status === 'READY' ? 200 : 200).json(db);
   });
 
   app.get('/api/integrations/status', (_req, res) => {
@@ -201,15 +458,293 @@ export function createApiApp(): express.Express {
     });
   });
 
-  // Notification Dispatch (open-relay protected: admin events require Firebase Bearer verification)
+  // ---------------------------------------------------------------------------
+  // Primary Supabase PostgreSQL Public Routes
+  // ---------------------------------------------------------------------------
+  app.get('/api/db/public/bootstrap', async (_req, res) => {
+    try {
+      const payload = await getPublicBootstrapPg();
+      return res.json({ source: 'supabase', ...payload });
+    } catch (err) {
+      return sendDbError(res, err);
+    }
+  });
+
+  app.post('/api/db/applications', sensitiveLimiter, async (req, res) => {
+    try {
+      const result = await submitPartnerApplicationPg(req.body);
+      await dispatchNotificationsInternal({
+        eventType: 'Application Submitted',
+        applicationRefId: result.applicationRefId,
+        email: req.body?.email,
+        mobile: req.body?.mobile,
+        applicantName: req.body?.applicantName,
+        category: req.body?.category,
+      });
+      return res.status(201).json(result);
+    } catch (err) {
+      return sendDbError(res, err);
+    }
+  });
+
+  app.post('/api/db/tracking/lookup', sensitiveLimiter, async (req, res) => {
+    try {
+      const { applicationRefId, mobile, verifiedProof } = req.body || {};
+      const cleanRef = String(applicationRefId || '').trim().toUpperCase();
+      const cleanMob = String(mobile || '').replace(/\D/g, '');
+      if (!/^[A-Z0-9-]{6,40}$/.test(cleanRef) || !/^[0-9]{10,15}$/.test(cleanMob)) {
+        return res.status(400).json({ error: 'Valid Reference ID and 10-digit mobile number are required.' });
+      }
+      if (!isValidTrackingProof(verifiedProof, cleanRef, cleanMob)) {
+        return res.status(401).json({ error: 'Mobile ownership verification is required before tracking.' });
+      }
+      const record = await lookupTrackingRecordPg(cleanRef, cleanMob);
+      if (!record) {
+        return res.status(404).json({
+          error: 'No application matched this Reference ID and Mobile Number combination.',
+        });
+      }
+      return res.json({ record });
+    } catch (err) {
+      return sendDbError(res, err);
+    }
+  });
+
+  app.post('/api/db/enquiries', sensitiveLimiter, async (req, res) => {
+    try {
+      const id = await submitEnquiryPg(req.body);
+      return res.status(201).json({ id });
+    } catch (err) {
+      return sendDbError(res, err);
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // Primary Supabase PostgreSQL Admin Routes (Firebase Auth Verified)
+  // ---------------------------------------------------------------------------
+  app.get('/api/db/admin/verify', requireAdmin, async (_req, res) => {
+    return res.json({
+      authorized: true,
+      email: res.locals.adminEmail,
+      role: res.locals.adminRole,
+    });
+  });
+
+  app.get('/api/db/admin/overview', requireAdmin, async (_req, res) => {
+    try {
+      const data = await getAdminOverviewPg();
+      return res.json(data);
+    } catch (err) {
+      return sendDbError(res, err);
+    }
+  });
+
+  app.get('/api/db/admin/applications/:id/documents', requireAdmin, async (req, res) => {
+    try {
+      const docs = await getApplicationDocumentsPg(String(req.params.id || ''));
+      return res.json({ documents: docs });
+    } catch (err) {
+      return sendDbError(res, err);
+    }
+  });
+
+  app.get('/api/db/admin/documents/:docId/download', requireAdmin, async (req, res) => {
+    try {
+      const { buffer, mimeType, fileName } = await downloadPrivateDocumentBytesPg(
+        String(req.params.docId || '')
+      );
+      res.setHeader('Content-Type', mimeType);
+      res.setHeader('Cache-Control', 'no-store, private');
+      res.setHeader(
+        'Content-Disposition',
+        `inline; filename="${fileName.replace(/[^a-zA-Z0-9._-]/g, '_')}"`
+      );
+      return res.send(buffer);
+    } catch (err) {
+      return sendDbError(res, err);
+    }
+  });
+
+  app.patch(
+    '/api/db/admin/applications/:id/documents/:docId',
+    requireAdminRole(['super_admin', 'operations_admin', 'reviewer']),
+    async (req, res) => {
+      try {
+        await verifyApplicationDocumentPg(
+          String(req.params.id || ''),
+          String(req.params.docId || ''),
+          Boolean(req.body?.verified),
+          res.locals.adminEmail
+        );
+        return res.json({ ok: true });
+      } catch (err) {
+        return sendDbError(res, err);
+      }
+    }
+  );
+
+  app.patch(
+    '/api/db/admin/applications/:id/workflow',
+    requireAdminRole(['super_admin', 'operations_admin', 'reviewer']),
+    async (req, res) => {
+      try {
+        const newStatus = ApplicationStatusSchema.parse(req.body?.newStatus);
+        const updated = await updateApplicationWorkflowPg({
+          applicationId: String(req.params.id || ''),
+          newStatus,
+          publicRemarks: String(req.body?.publicRemarks || ''),
+          internalRemarks: String(req.body?.internalRemarks || ''),
+          pendingDocuments: Array.isArray(req.body?.pendingDocuments)
+            ? req.body.pendingDocuments.map(String)
+            : [],
+          actorEmail: res.locals.adminEmail,
+        });
+        await dispatchNotificationsInternal({
+          eventType: `Status Updated: ${newStatus}`,
+          applicationRefId: updated.applicationRefId,
+          email: updated.email,
+          mobile: updated.mobile,
+          applicantName: updated.applicantName,
+          category: updated.category,
+          remarks: updated.publicRemarks,
+        });
+        return res.json({ application: updated });
+      } catch (err) {
+        return sendDbError(res, err);
+      }
+    }
+  );
+
+  app.post(
+    '/api/db/admin/products',
+    requireAdminRole(['super_admin', 'operations_admin']),
+    async (req, res) => {
+      try {
+        await upsertProductPg(req.body, res.locals.adminEmail);
+        return res.json({ ok: true });
+      } catch (err) {
+        return sendDbError(res, err);
+      }
+    }
+  );
+
+  app.delete(
+    '/api/db/admin/products/:id',
+    requireAdminRole(['super_admin', 'operations_admin']),
+    async (req, res) => {
+      try {
+        await deleteProductPg(String(req.params.id || ''), res.locals.adminEmail);
+        return res.json({ ok: true });
+      } catch (err) {
+        return sendDbError(res, err);
+      }
+    }
+  );
+
+  app.post(
+    '/api/db/admin/territories',
+    requireAdminRole(['super_admin', 'operations_admin', 'territory_manager']),
+    async (req, res) => {
+      try {
+        await upsertTerritoryPg(req.body, res.locals.adminEmail);
+        return res.json({ ok: true });
+      } catch (err) {
+        return sendDbError(res, err);
+      }
+    }
+  );
+
+  app.delete(
+    '/api/db/admin/territories/:id',
+    requireAdminRole(['super_admin', 'operations_admin', 'territory_manager']),
+    async (req, res) => {
+      try {
+        await deleteTerritoryPg(String(req.params.id || ''), res.locals.adminEmail);
+        return res.json({ ok: true });
+      } catch (err) {
+        return sendDbError(res, err);
+      }
+    }
+  );
+
+  app.put(
+    '/api/db/admin/investments/:type',
+    requireAdminRole(['super_admin', 'operations_admin']),
+    async (req, res) => {
+      try {
+        await upsertInvestmentSettingPg(req.body, res.locals.adminEmail);
+        return res.json({ ok: true });
+      } catch (err) {
+        return sendDbError(res, err);
+      }
+    }
+  );
+
+  app.put(
+    '/api/db/admin/settings',
+    requireAdminRole(['super_admin', 'operations_admin']),
+    async (req, res) => {
+      try {
+        await upsertWebsiteSettingsPg(req.body, res.locals.adminEmail);
+        return res.json({ ok: true });
+      } catch (err) {
+        return sendDbError(res, err);
+      }
+    }
+  );
+
+  app.patch(
+    '/api/db/admin/enquiries/:id',
+    requireAdminRole(['super_admin', 'operations_admin', 'reviewer']),
+    async (req, res) => {
+      try {
+        await updateEnquiryStatusPg(
+          String(req.params.id || ''),
+          req.body?.status,
+          res.locals.adminEmail
+        );
+        return res.json({ ok: true });
+      } catch (err) {
+        return sendDbError(res, err);
+      }
+    }
+  );
+
+  app.post(
+    '/api/db/admin/admins',
+    requireAdminRole(['super_admin']),
+    async (req, res) => {
+      try {
+        await upsertAdminUserPg(req.body, res.locals.adminEmail);
+        return res.json({ ok: true });
+      } catch (err) {
+        return sendDbError(res, err);
+      }
+    }
+  );
+
+  app.post(
+    '/api/db/admin/seed',
+    requireAdminRole(['super_admin']),
+    async (_req, res) => {
+      try {
+        await seedDefaultCatalogPg(res.locals.adminEmail);
+        return res.json({ ok: true });
+      } catch (err) {
+        return sendDbError(res, err);
+      }
+    }
+  );
+
+  // ---------------------------------------------------------------------------
+  // Notification Dispatch & OTP Verification Endpoints
+  // ---------------------------------------------------------------------------
   app.post('/api/notifications/dispatch', sensitiveLimiter, async (req, res) => {
     const { eventType, applicationRefId, email, mobile, applicantName, category, remarks } =
       req.body || {};
 
     const cleanRef = String(applicationRefId || '').trim().toUpperCase();
     const cleanEvent = String(eventType || '').trim();
-    const cleanEmail = String(email || '').trim();
-    const cleanMobile = String(mobile || '').replace(/\D/g, '');
 
     if (!cleanEvent || !/^IND-(DLR|CFA|SSK|DST)-[0-9]{4}-[0-9]{6}$/.test(cleanRef)) {
       return res.status(400).json({ error: 'Valid eventType and applicationRefId are required.' });
@@ -225,105 +760,18 @@ export function createApiApp(): express.Express {
       }
     }
 
-    // Disallow caller-injected remarks on unauthenticated initial submission notifications
-    const safeRemarks = isInitialSubmission ? '' : String(remarks || '').slice(0, 400);
-    const safeName = String(applicantName || 'Partner').replace(/[\r\n]/g, ' ').slice(0, 100);
-    const safeCategory = String(category || 'FMCG').replace(/[^a-zA-Z0-9_ -]/g, '').slice(0, 40);
-
-    const results: Array<{
-      channel: 'email' | 'sms' | 'whatsapp';
-      status: 'sent' | 'not_configured' | 'failed';
-      detail: string;
-    }> = [];
-
-    if (cleanEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) && isSmtpConfigured()) {
-      try {
-        const transporter = nodemailer.createTransport({
-          host: process.env.SMTP_HOST,
-          port: Number(process.env.SMTP_PORT) || 587,
-          secure: Number(process.env.SMTP_PORT) === 465,
-          auth: {
-            user: process.env.SMTP_USER,
-            pass: process.env.SMTP_PASS,
-          },
-        });
-        await transporter.sendMail({
-          from: process.env.SMTP_FROM,
-          to: cleanEmail,
-          subject: `INDEPENDENCE FMCG – ${cleanEvent} (${cleanRef})`,
-          text: `Dear ${safeName},\n\nUpdate for your ${safeCategory} application (${cleanRef}): ${cleanEvent}.\n${safeRemarks ? `Remarks: ${safeRemarks}\n` : ''}\nTrack your application anytime on the INDEPENDENCE FMCG Tracking Portal.\n\nRegards,\nINDEPENDENCE FMCG Partner Onboarding Team`,
-        });
-        results.push({
-          channel: 'email',
-          status: 'sent',
-          detail: `Email dispatched via SMTP (${process.env.SMTP_HOST})`,
-        });
-      } catch (err) {
-        results.push({
-          channel: 'email',
-          status: 'failed',
-          detail: err instanceof Error ? err.message : 'SMTP delivery error',
-        });
-      }
-    } else {
-      results.push({
-        channel: 'email',
-        status: 'not_configured',
-        detail: 'SMTP credentials (SMTP_HOST, SMTP_USER, SMTP_PASS, SMTP_FROM) are not configured.',
-      });
-    }
-
-    if (cleanMobile.length >= 10 && isWhatsappConfigured()) {
-      try {
-        const phoneId = process.env.WHATSAPP_PHONE_NUMBER_ID;
-        const waRes = await fetch(`https://graph.facebook.com/v20.0/${phoneId}/messages`, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${process.env.WHATSAPP_API_TOKEN}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            messaging_product: 'whatsapp',
-            to: cleanMobile.startsWith('91') ? cleanMobile : `91${cleanMobile}`,
-            type: 'text',
-            text: {
-              body: `INDEPENDENCE FMCG Update: Application ${cleanRef} - ${cleanEvent}.${safeRemarks ? ` Note: ${safeRemarks}` : ''}`,
-            },
-          }),
-        });
-        if (waRes.ok) {
-          results.push({
-            channel: 'whatsapp',
-            status: 'sent',
-            detail: 'WhatsApp message accepted by Meta Cloud API.',
-          });
-        } else {
-          results.push({
-            channel: 'whatsapp',
-            status: 'failed',
-            detail: `WhatsApp API returned HTTP ${waRes.status}`,
-          });
-        }
-      } catch (err) {
-        results.push({
-          channel: 'whatsapp',
-          status: 'failed',
-          detail: err instanceof Error ? err.message : 'WhatsApp delivery error',
-        });
-      }
-    } else {
-      results.push({
-        channel: 'whatsapp',
-        status: 'not_configured',
-        detail:
-          'WhatsApp Cloud API credentials (WHATSAPP_API_TOKEN, WHATSAPP_PHONE_NUMBER_ID) are not configured.',
-      });
-    }
-
+    const results = await dispatchNotificationsInternal({
+      eventType: cleanEvent,
+      applicationRefId: cleanRef,
+      email,
+      mobile,
+      applicantName,
+      category,
+      remarks: isInitialSubmission ? '' : remarks,
+    });
     return res.json({ results });
   });
 
-  // Mobile verification challenge for Tracking Portal
   app.post('/api/tracking/otp/request', sensitiveLimiter, async (req, res) => {
     const { applicationRefId, mobile } = req.body || {};
     const cleanRef = String(applicationRefId || '').trim().toUpperCase();
@@ -373,7 +821,10 @@ export function createApiApp(): express.Express {
         return res.status(401).json({ verified: false, error: 'Invalid or expired OTP code.' });
       }
       otpStore.delete(key);
-      return res.json({ verified: true });
+      return res.json({
+        verified: true,
+        verifiedProof: issueVerifiedTrackingProof(cleanRef, cleanMobile),
+      });
     }
 
     const expectedToken = computeChallengeToken(cleanRef, cleanMobile);
@@ -382,12 +833,17 @@ export function createApiApp(): express.Express {
       constantTimeEqual(String(last4Confirm || '').trim(), cleanMobile.slice(-4)) &&
       constantTimeEqual(String(challengeToken || '').trim(), expectedToken)
     ) {
-      return res.json({ verified: true });
+      return res.json({
+        verified: true,
+        verifiedProof: issueVerifiedTrackingProof(cleanRef, cleanMobile),
+      });
     }
     return res.status(401).json({ verified: false, error: 'Mobile verification failed.' });
   });
 
+  // ---------------------------------------------------------------------------
   // SEO: Dynamic Sitemap.xml and Robots.txt
+  // ---------------------------------------------------------------------------
   app.get('/sitemap.xml', (req, res) => {
     const baseUrl = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
     const routes = [
@@ -423,6 +879,21 @@ ${routes
     const baseUrl = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
     res.header('Content-Type', 'text/plain');
     res.send(`User-agent: *\nAllow: /\nDisallow: /admin\nSitemap: ${baseUrl}/sitemap.xml\n`);
+  });
+
+  app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
+    if (!req.path.startsWith('/api')) {
+      next(err);
+      return;
+    }
+    const syntaxErr = err as { type?: string; status?: number; message?: string };
+    if (syntaxErr?.type === 'entity.parse.failed' || syntaxErr?.status === 400) {
+      res.status(400).json({ error: 'Invalid JSON request payload.' });
+      return;
+    }
+    res.status(500).json({
+      error: syntaxErr?.message || 'Unexpected internal API error.',
+    });
   });
 
   return app;

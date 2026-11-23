@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Clock, FileWarning, Search, ShieldCheck } from 'lucide-react';
-import { lookupTrackingRecord } from '../services/firestoreService';
+import { lookupTrackingRecordDb } from '../services/databaseService';
 import {
   APPLICATION_WORKFLOW_STEPS,
   OPPORTUNITY_LABELS,
@@ -23,6 +23,16 @@ export const TrackView: React.FC<TrackViewProps> = ({ initialRefId = '' }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [record, setRecord] = useState<TrackingRecord | null>(null);
+
+  useEffect(() => {
+    setRefId(initialRefId);
+    setStep('input');
+    setRecord(null);
+    setOtpInput('');
+    setLast4Input('');
+    setChallengeToken('');
+    setError('');
+  }, [initialRefId]);
 
   const handleRequestVerification = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -87,7 +97,11 @@ export const TrackView: React.FC<TrackViewProps> = ({ initialRefId = '' }) => {
         return;
       }
 
-      const found = await lookupTrackingRecord(cleanRef, cleanMob);
+      const found = await lookupTrackingRecordDb(
+        cleanRef,
+        cleanMob,
+        String(verifyData.verifiedProof || '')
+      );
       if (!found) {
         setError(
           'No application matched this Reference ID and Mobile Number combination. Please double-check your receipt.'
@@ -96,8 +110,10 @@ export const TrackView: React.FC<TrackViewProps> = ({ initialRefId = '' }) => {
       }
       setRecord(found);
       setStep('result');
-    } catch {
-      setError('Unable to verify and retrieve tracking record.');
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Unable to verify and retrieve tracking record.'
+      );
     } finally {
       setLoading(false);
     }

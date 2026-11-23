@@ -19,13 +19,7 @@ import {
   DEFAULT_WEBSITE_SETTINGS,
 } from './data/seedData';
 import { auth } from './lib/firebase';
-import {
-  fetchInvestmentSettings,
-  fetchProductCategories,
-  fetchProducts,
-  fetchTerritories,
-  fetchWebsiteSettings,
-} from './services/firestoreService';
+import { fetchPublicBootstrap } from './services/databaseService';
 import type {
   InvestmentSetting,
   OpportunityCategory,
@@ -61,6 +55,7 @@ export default function App() {
   );
   const [user, setUser] = useState<User | null>(null);
   const [initialTrackRefId, setInitialTrackRefId] = useState('');
+  const [initialProductCategory, setInitialProductCategory] = useState('all');
 
   const [settings, setSettings] = useState<WebsiteSettings>(DEFAULT_WEBSITE_SETTINGS);
   const [categories, setCategories] = useState<ProductCategory[]>(DEFAULT_PRODUCT_CATEGORIES);
@@ -70,18 +65,12 @@ export default function App() {
   const [territories, setTerritories] = useState<Territory[]>([]);
 
   const loadPublicData = useCallback(async () => {
-    const [ws, cats, prods, inv, terr] = await Promise.all([
-      fetchWebsiteSettings(),
-      fetchProductCategories(),
-      fetchProducts(false),
-      fetchInvestmentSettings(),
-      fetchTerritories(),
-    ]);
-    setSettings(ws);
-    setCategories(cats);
-    setProducts(prods);
-    setInvestments(inv);
-    setTerritories(terr);
+    const data = await fetchPublicBootstrap();
+    setSettings(data.settings);
+    setCategories(data.categories);
+    setProducts(data.products);
+    setInvestments(data.investments);
+    setTerritories(data.territories);
   }, []);
 
   useEffect(() => {
@@ -99,23 +88,40 @@ export default function App() {
     };
   }, [loadPublicData]);
 
-  const navigate = useCallback((nextRoute: AppRoute) => {
-    if (window.location.pathname !== nextRoute) {
-      window.history.pushState({}, '', nextRoute);
-    }
-    setRoute(nextRoute);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
+  const navigate = useCallback(
+    (nextRoute: AppRoute, options?: { productCategory?: string; trackRefId?: string }) => {
+      if (nextRoute === '/products') {
+        setInitialProductCategory(options?.productCategory || 'all');
+      }
+      if (nextRoute === '/track') {
+        setInitialTrackRefId(options?.trackRefId || '');
+      }
+      if (window.location.pathname !== nextRoute) {
+        window.history.pushState({}, '', nextRoute);
+      }
+      setRoute(nextRoute);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    []
+  );
 
   const renderView = () => {
     switch (route) {
       case '/about':
         return <AboutView settings={settings} categories={categories} onNavigate={navigate} />;
       case '/products':
-        return <ProductsView categories={categories} products={products} onNavigate={navigate} />;
+        return (
+          <ProductsView
+            categories={categories}
+            products={products}
+            initialCategory={initialProductCategory}
+            onNavigate={navigate}
+          />
+        );
       case '/opportunities/dealership':
         return (
           <OpportunityApplicationView
+            key="dealership"
             category="dealership"
             investment={investments.dealership}
             settings={settings}
@@ -126,6 +132,7 @@ export default function App() {
       case '/opportunities/cf-agency':
         return (
           <OpportunityApplicationView
+            key="cf_agency"
             category="cf_agency"
             investment={investments.cf_agency}
             settings={settings}
@@ -136,6 +143,7 @@ export default function App() {
       case '/opportunities/super-stockist':
         return (
           <OpportunityApplicationView
+            key="super_stockist"
             category="super_stockist"
             investment={investments.super_stockist}
             settings={settings}
@@ -146,6 +154,7 @@ export default function App() {
       case '/opportunities/distributorship':
         return (
           <OpportunityApplicationView
+            key="distributorship"
             category="distributorship"
             investment={investments.distributorship}
             settings={settings}
@@ -183,8 +192,7 @@ export default function App() {
             territories={territories}
             onNavigate={navigate}
             onQuickTrack={(ref) => {
-              setInitialTrackRefId(ref);
-              navigate('/track');
+              navigate('/track', { trackRefId: ref });
             }}
           />
         );

@@ -6,16 +6,37 @@ import type {
   WebsiteSettings,
 } from '../types';
 
-export const HERO_BANNER_IMAGE =
-  '/src/assets/images/hero_fmcg_pan_india_clean_1794985179366.jpg';
+export const ORIGINAL_PORTFOLIO_IMAGE =
+  '/assets/aistudio/images__3__c8e24936.jfif';
+export const ORIGINAL_BRAND_SHOWCASE_IMAGE =
+  '/assets/aistudio/indpendence_home_d8ea1c84.jpg';
+export const ORIGINAL_EDIBLE_OILS_IMAGE =
+  '/assets/aistudio/13_1529c530.jpg';
+export const ORIGINAL_PULSES_SUGAR_SALT_IMAGE =
+  '/assets/aistudio/14_bff506cd.jpg';
+export const ORIGINAL_FLOURS_IMAGE =
+  '/assets/aistudio/15_a896bdc0.jpg';
+export const ORIGINAL_RICE_IMAGE =
+  '/assets/aistudio/16_da0f4c9a.jpg';
 export const LOGISTICS_IMAGE =
   '/src/assets/images/about_distribution_logistics_1794985158281.jpg';
-export const STAPLES_OILS_IMAGE =
-  '/src/assets/images/cat_staples_oils_1794985156022.jpg';
-export const SPICES_TEA_IMAGE =
-  '/src/assets/images/cat_spices_tea_clean_1794985179370.jpg';
-export const DAIRY_MEALS_IMAGE =
-  '/src/assets/images/cat_dairy_meals_clean_1794985180239.jpg';
+
+// Alias kept strictly for backward imports; points only to original uploaded photography
+export const HERO_BANNER_IMAGE = ORIGINAL_PORTFOLIO_IMAGE;
+export const STAPLES_OILS_IMAGE = ORIGINAL_EDIBLE_OILS_IMAGE;
+
+/**
+ * Prevents stale AI-generated product image URLs cached in older DB records from rendering.
+ * Maps known legacy paths to original uploaded product photos or empty string ('').
+ */
+export function resolveAuthenticProductImage(imageUrl?: string): string {
+  if (!imageUrl) return '';
+  if (imageUrl.includes('/src/assets/images/hero_fmcg')) return ORIGINAL_PORTFOLIO_IMAGE;
+  if (imageUrl.includes('/src/assets/images/cat_staples_oils')) return ORIGINAL_EDIBLE_OILS_IMAGE;
+  if (imageUrl.includes('/src/assets/images/cat_spices_tea')) return ORIGINAL_BRAND_SHOWCASE_IMAGE;
+  if (imageUrl.includes('/src/assets/images/cat_dairy_meals')) return '';
+  return imageUrl;
+}
 
 export const DEFAULT_WEBSITE_SETTINGS: WebsiteSettings = {
   id: 'corporate',
@@ -24,7 +45,7 @@ export const DEFAULT_WEBSITE_SETTINGS: WebsiteSettings = {
   heroHeading: 'INDEPENDENCE FMCG',
   heroSubheading:
     'Build your FMCG business with Independence. Explore structured Dealership, C&F Agency, Super Stockist, and Distributorship opportunities across India’s food and beverage market.',
-  heroBannerUrl: HERO_BANNER_IMAGE,
+  heroBannerUrl: ORIGINAL_PORTFOLIO_IMAGE,
   aboutIntro:
     'INDEPENDENCE FMCG operates in the Food & Beverage Services sector with a focus on everyday household staples, culinary essentials, packaged nutrition, and regional distribution partnerships across India. All corporate statements and product specifications remain configurable and subject to management verification prior to commercial rollout.',
   vision:
@@ -74,8 +95,8 @@ export const DEFAULT_PRODUCT_CATEGORIES: ProductCategory[] = [
     id: 'packaged-food',
     name: 'Packaged Food',
     slug: 'packaged-food',
-    description: 'Everyday culinary packs, vermicelli, instant mixes, and sealed pantry goods.',
-    imageUrl: STAPLES_OILS_IMAGE,
+    description: 'Packaged pantry staples, pulses, sugar, salt, and everyday culinary essentials.',
+    imageUrl: ORIGINAL_PULSES_SUGAR_SALT_IMAGE,
     sortOrder: 1,
     active: true,
   },
@@ -83,8 +104,8 @@ export const DEFAULT_PRODUCT_CATEGORIES: ProductCategory[] = [
     id: 'grocery-staples',
     name: 'Grocery & Staples',
     slug: 'grocery-staples',
-    description: 'Aged basmati rice, stone-ground whole wheat atta, pulses, and daily grains.',
-    imageUrl: STAPLES_OILS_IMAGE,
+    description: 'Chakki Fresh Atta, Rawa Suji, Besan, Basmati Rice, Pulses, Sugar, and Iodised Salt.',
+    imageUrl: ORIGINAL_FLOURS_IMAGE,
     sortOrder: 2,
     active: true,
   },
@@ -92,8 +113,8 @@ export const DEFAULT_PRODUCT_CATEGORIES: ProductCategory[] = [
     id: 'edible-oils',
     name: 'Edible Oils',
     slug: 'edible-oils',
-    description: 'Kachi ghani mustard oil, filtered groundnut oil, and refined cooking oils.',
-    imageUrl: STAPLES_OILS_IMAGE,
+    description: 'Kachi Ghani Mustard Oil, Refined Soyabean Oil, Refined Sunflower Oil, and Groundnut Oil.',
+    imageUrl: ORIGINAL_EDIBLE_OILS_IMAGE,
     sortOrder: 3,
     active: true,
   },
@@ -101,8 +122,8 @@ export const DEFAULT_PRODUCT_CATEGORIES: ProductCategory[] = [
     id: 'snacks-namkeen',
     name: 'Snacks & Namkeen',
     slug: 'snacks-namkeen',
-    description: 'Traditional Indian bhujia, savory mixtures, roasted bites, and tea-time snacks.',
-    imageUrl: SPICES_TEA_IMAGE,
+    description: 'Crisp savory snacks, chips, biscuits, and fast-moving retail snack assortments.',
+    imageUrl: ORIGINAL_PORTFOLIO_IMAGE,
     sortOrder: 4,
     active: true,
   },
@@ -110,8 +131,8 @@ export const DEFAULT_PRODUCT_CATEGORIES: ProductCategory[] = [
     id: 'tea-beverages',
     name: 'Tea & Beverages',
     slug: 'tea-beverages',
-    description: 'Assam CTC blends, masala chai packs, and refreshing family beverage lines.',
-    imageUrl: SPICES_TEA_IMAGE,
+    description: 'Independence packaged drinking water and refreshing Campa beverage range.',
+    imageUrl: ORIGINAL_PORTFOLIO_IMAGE,
     sortOrder: 5,
     active: true,
   },
@@ -119,8 +140,8 @@ export const DEFAULT_PRODUCT_CATEGORIES: ProductCategory[] = [
     id: 'dairy-products',
     name: 'Dairy Products',
     slug: 'dairy-products',
-    description: 'Pure cow ghee, UHT milk cartons, cultured buttermilk, and dairy essentials.',
-    imageUrl: DAIRY_MEALS_IMAGE,
+    description: 'Dairy essentials (upload original product photograph via Admin Dashboard).',
+    imageUrl: '',
     sortOrder: 6,
     active: true,
   },
@@ -128,8 +149,8 @@ export const DEFAULT_PRODUCT_CATEGORIES: ProductCategory[] = [
     id: 'spices-masala',
     name: 'Spices & Masala',
     slug: 'spices-masala',
-    description: 'Single-origin turmeric, red chili, whole cardamom, and aromatic blended masalas.',
-    imageUrl: SPICES_TEA_IMAGE,
+    description: 'Independence turmeric, chili, and coriander spice packs.',
+    imageUrl: ORIGINAL_BRAND_SHOWCASE_IMAGE,
     sortOrder: 7,
     active: true,
   },
@@ -137,8 +158,8 @@ export const DEFAULT_PRODUCT_CATEGORIES: ProductCategory[] = [
     id: 'ready-to-eat',
     name: 'Ready-to-Eat Products',
     slug: 'ready-to-eat',
-    description: 'Retort-packed Indian meals, gravies, and quick convenience food solutions.',
-    imageUrl: DAIRY_MEALS_IMAGE,
+    description: 'Ready-to-eat convenience products (upload original product photograph via Admin Dashboard).',
+    imageUrl: '',
     sortOrder: 8,
     active: true,
   },
@@ -146,8 +167,8 @@ export const DEFAULT_PRODUCT_CATEGORIES: ProductCategory[] = [
     id: 'daily-essentials',
     name: 'Daily Essentials',
     slug: 'daily-essentials',
-    description: 'High-velocity household food and kitchen replenishment essentials.',
-    imageUrl: HERO_BANNER_IMAGE,
+    description: 'High-velocity household staples, rice varieties, pulses, and kitchen essentials.',
+    imageUrl: ORIGINAL_RICE_IMAGE,
     sortOrder: 9,
     active: true,
   },
@@ -155,144 +176,172 @@ export const DEFAULT_PRODUCT_CATEGORIES: ProductCategory[] = [
 
 export const DEFAULT_SAMPLE_PRODUCTS: Product[] = [
   {
-    id: 'sample-sharbati-atta',
-    name: 'Whole Wheat Sharbati Atta (Sample SKU)',
+    id: 'ind-flours-chakki-atta',
+    name: 'Independence Whole Wheat Chakki Fresh Atta',
     categoryId: 'grocery-staples',
     categoryName: 'Grocery & Staples',
     description:
-      'Configurable sample SKU: Stone-ground 100% whole wheat flour crafted for soft rotis and daily household consumption.',
-    productInfo: 'Sample Catalogue Entry · Replace with verified SKU specifications via Admin Dashboard.',
-    packSizes: '5 kg · 10 kg · 25 kg',
-    imageUrl: STAPLES_OILS_IMAGE,
+      'Traditional chakki grinding with 0% added maida, made of Sharbati wheat for soft and tasty rotis.',
+    productInfo: 'Shown alongside Independence Rawa Suji & Besan original product specification sheet.',
+    packSizes: '5 kg & 10 kg Pouch',
+    imageUrl: ORIGINAL_FLOURS_IMAGE,
     status: 'published',
     featured: true,
-    isSample: true,
+    isSample: false,
   },
   {
-    id: 'sample-basmati-rice',
-    name: 'Royal Long Grain Basmati Rice (Sample SKU)',
+    id: 'ind-flours-rawa-besan',
+    name: 'Independence Rawa Suji & Besan',
     categoryId: 'grocery-staples',
     categoryName: 'Grocery & Staples',
     description:
-      'Configurable sample SKU: Aged aromatic long-grain basmati rice suited for retail and HoReCa distribution.',
-    productInfo: 'Sample Catalogue Entry · Replace with verified SKU specifications via Admin Dashboard.',
-    packSizes: '1 kg · 5 kg · 25 kg',
-    imageUrl: STAPLES_OILS_IMAGE,
+      'Rawa Suji made from 100% whole wheat (rich in dietary fibre) and Besan made with 100% Chana Dal (high in protein).',
+    productInfo: 'Original Independence Flours lineup (Whole Wheat Chakki Fresh Atta, Rawa Suji, Besan).',
+    packSizes: '500 g & 1 kg Pouch',
+    imageUrl: ORIGINAL_FLOURS_IMAGE,
     status: 'published',
     featured: true,
-    isSample: true,
+    isSample: false,
   },
   {
-    id: 'sample-mustard-oil',
-    name: 'Kachi Ghani Mustard Oil (Sample SKU)',
-    categoryId: 'edible-oils',
-    categoryName: 'Edible Oils',
+    id: 'ind-rice-basmati-retail',
+    name: 'Independence Basmati Rice Range (Biryani Special, Super, Tibar & Dubar)',
+    categoryId: 'grocery-staples',
+    categoryName: 'Grocery & Staples',
     description:
-      'Configurable sample SKU: Cold-pressed pure mustard oil bottled in tamper-evident retail and bulk packs.',
-    productInfo: 'Sample Catalogue Entry · Replace with verified SKU specifications via Admin Dashboard.',
-    packSizes: '500 ml · 1 L · 5 L Jar',
-    imageUrl: STAPLES_OILS_IMAGE,
+      'Biryani Special, Super Basmati, Tibar Basmati, and Dubar Basmati varieties with original basmati taste and aroma.',
+    productInfo: 'Available in 1 kg & 5 kg retail packs plus 10 kg & 30 kg bulk packs.',
+    packSizes: '1 kg · 5 kg · 10 kg · 30 kg',
+    imageUrl: ORIGINAL_RICE_IMAGE,
     status: 'published',
     featured: true,
-    isSample: true,
+    isSample: false,
   },
   {
-    id: 'sample-spices-trio',
-    name: 'Authentic Haldi, Mirch & Garam Masala (Sample SKU)',
-    categoryId: 'spices-masala',
-    categoryName: 'Spices & Masala',
-    description:
-      'Configurable sample SKU: Hygienically ground Indian spices retaining natural volatile oils and aroma.',
-    productInfo: 'Sample Catalogue Entry · Replace with verified SKU specifications via Admin Dashboard.',
-    packSizes: '100 g · 200 g · 500 g',
-    imageUrl: SPICES_TEA_IMAGE,
-    status: 'published',
-    featured: true,
-    isSample: true,
-  },
-  {
-    id: 'sample-assam-tea',
-    name: 'Assam Leaf & CTC Gold Tea (Sample SKU)',
-    categoryId: 'tea-beverages',
-    categoryName: 'Tea & Beverages',
-    description:
-      'Configurable sample SKU: Strong brisk Assam CTC and aromatic masala chai blends for Pan-India retail shelves.',
-    productInfo: 'Sample Catalogue Entry · Replace with verified SKU specifications via Admin Dashboard.',
-    packSizes: '250 g · 500 g · 1 kg',
-    imageUrl: SPICES_TEA_IMAGE,
-    status: 'published',
-    featured: true,
-    isSample: true,
-  },
-  {
-    id: 'sample-namkeen-mix',
-    name: 'Traditional Bikaneri Bhujia & Mixture (Sample SKU)',
-    categoryId: 'snacks-namkeen',
-    categoryName: 'Snacks & Namkeen',
-    description:
-      'Configurable sample SKU: Nitrogen-flushed crisp Indian savory snacks built for fast kirana and modern-trade turnover.',
-    productInfo: 'Sample Catalogue Entry · Replace with verified SKU specifications via Admin Dashboard.',
-    packSizes: '50 g · 200 g · 400 g',
-    imageUrl: SPICES_TEA_IMAGE,
-    status: 'published',
-    featured: false,
-    isSample: true,
-  },
-  {
-    id: 'sample-cow-ghee',
-    name: 'Pure Cow Ghee & UHT Milk (Sample SKU)',
-    categoryId: 'dairy-products',
-    categoryName: 'Dairy Products',
-    description:
-      'Configurable sample SKU: Granular aromatic cow ghee and shelf-stable UHT milk cartons for daily nutrition.',
-    productInfo: 'Sample Catalogue Entry · Replace with verified SKU specifications via Admin Dashboard.',
-    packSizes: '250 ml · 500 ml · 1 L',
-    imageUrl: DAIRY_MEALS_IMAGE,
-    status: 'published',
-    featured: true,
-    isSample: true,
-  },
-  {
-    id: 'sample-ready-meals',
-    name: 'Ready-to-Eat Indian Curry Meals (Sample SKU)',
-    categoryId: 'ready-to-eat',
-    categoryName: 'Ready-to-Eat Products',
-    description:
-      'Configurable sample SKU: Convenient heat-and-eat Indian culinary meal boxes with zero added preservatives.',
-    productInfo: 'Sample Catalogue Entry · Replace with verified SKU specifications via Admin Dashboard.',
-    packSizes: '280 g · 350 g',
-    imageUrl: DAIRY_MEALS_IMAGE,
-    status: 'published',
-    featured: false,
-    isSample: true,
-  },
-  {
-    id: 'sample-packaged-vermicelli',
-    name: 'Roasted Vermicelli & Culinary Packs (Sample SKU)',
-    categoryId: 'packaged-food',
-    categoryName: 'Packaged Food',
-    description:
-      'Configurable sample SKU: Hygienic packaged pantry food lines engineered for everyday Indian kitchens.',
-    productInfo: 'Sample Catalogue Entry · Replace with verified SKU specifications via Admin Dashboard.',
-    packSizes: '200 g · 500 g',
-    imageUrl: HERO_BANNER_IMAGE,
-    status: 'published',
-    featured: false,
-    isSample: true,
-  },
-  {
-    id: 'sample-daily-essentials',
-    name: 'Household Kitchen Essentials Pack (Sample SKU)',
+    id: 'ind-rice-regional-bulk',
+    name: 'Independence Basmati Bulk & Regional Rice Pack (Sona Masuri & Katarni)',
     categoryId: 'daily-essentials',
     categoryName: 'Daily Essentials',
     description:
-      'Configurable sample SKU: High-frequency everyday replenishment staples tailored for neighbourhood retail stores.',
-    productInfo: 'Sample Catalogue Entry · Replace with verified SKU specifications via Admin Dashboard.',
-    packSizes: 'Retail Assortment',
-    imageUrl: HERO_BANNER_IMAGE,
+      'Bulk Mogra & Biryani Basmati packs alongside Sona Masuri and Katarni Regional Rice packs.',
+    productInfo: 'Original Independence Rice assortment for wholesale, super stockist, and retail counters.',
+    packSizes: '10 kg · 30 kg Bulk Packs',
+    imageUrl: ORIGINAL_RICE_IMAGE,
     status: 'published',
     featured: false,
-    isSample: true,
+    isSample: false,
+  },
+  {
+    id: 'ind-edible-oils-mustard-soyabean',
+    name: 'Independence Kachi Ghani Mustard Oil & Refined Soyabean Oil',
+    categoryId: 'edible-oils',
+    categoryName: 'Edible Oils',
+    description:
+      'Kachi Ghani Mustard Oil made with finest mustard seeds and Refined Soyabean Oil rich in PUFA & Omega 3 & 6.',
+    productInfo: 'Original Independence Edible Oils lineup.',
+    packSizes: '1 L Pouch & 5 L Jar',
+    imageUrl: ORIGINAL_EDIBLE_OILS_IMAGE,
+    status: 'published',
+    featured: true,
+    isSample: false,
+  },
+  {
+    id: 'ind-edible-oils-sunflower-groundnut',
+    name: 'Independence Refined Sunflower Oil & Groundnut Oil',
+    categoryId: 'edible-oils',
+    categoryName: 'Edible Oils',
+    description:
+      'Refined Sunflower Oil with Vitamin E & natural antioxidants and Groundnut Oil rich in MUFA & Omega 6.',
+    productInfo: 'Original Independence Edible Oils retail & family packs.',
+    packSizes: '1 L Pouch & 5 L Jar',
+    imageUrl: ORIGINAL_EDIBLE_OILS_IMAGE,
+    status: 'published',
+    featured: true,
+    isSample: false,
+  },
+  {
+    id: 'ind-pulses-sugar-salt',
+    name: 'Independence Unpolished Pulses, Crystal Sugar & Free Flow Iodised Salt',
+    categoryId: 'packaged-food',
+    categoryName: 'Packaged Food',
+    description:
+      'Unpolished Toor Dal, Chana Dal, Kabuli Chana & Moong Dal; Sulphur-free Crystal Sugar; and Free Flow Iodised Salt.',
+    productInfo: 'Original Independence Pulses, Sugar & Salt product sheet.',
+    packSizes: '500 g · 1 kg · 5 kg Pouch',
+    imageUrl: ORIGINAL_PULSES_SUGAR_SALT_IMAGE,
+    status: 'published',
+    featured: true,
+    isSample: false,
+  },
+  {
+    id: 'ind-spices-core-lineup',
+    name: 'Independence Spices & Complete Staples Lineup',
+    categoryId: 'spices-masala',
+    categoryName: 'Spices & Masala',
+    description:
+      'Independence Atta, Oil, Rice, Dal, Spices, and Sugar packaged lineup under Kan Kan Mein Bharat.',
+    productInfo: 'Original Reliance Consumer Products Limited / Independence portfolio cover.',
+    packSizes: 'Retail Pouches & 5 kg / 5 L Packs',
+    imageUrl: ORIGINAL_BRAND_SHOWCASE_IMAGE,
+    status: 'published',
+    featured: true,
+    isSample: false,
+  },
+  {
+    id: 'ind-beverages-water-campa',
+    name: 'Independence Packaged Drinking Water & Campa Beverages Assortment',
+    categoryId: 'tea-beverages',
+    categoryName: 'Tea & Beverages',
+    description:
+      'Independence Packaged Drinking Water alongside Campa Cola, Orange, Lemon, and refreshment beverage packs.',
+    productInfo: 'Original FMCG beverage & pantry product portfolio assortment.',
+    packSizes: 'Retail Bottles & Cans',
+    imageUrl: ORIGINAL_PORTFOLIO_IMAGE,
+    status: 'published',
+    featured: true,
+    isSample: false,
+  },
+  {
+    id: 'ind-snacks-assortment',
+    name: 'Alan’s Snacks & Packaged Food Assortment',
+    categoryId: 'snacks-namkeen',
+    categoryName: 'Snacks & Namkeen',
+    description:
+      'Bugles, TagZ, Potato Chips, Kettle Chips, biscuits, and packaged snacks in the portfolio lineup.',
+    productInfo: 'Original FMCG snacks & consumer goods portfolio assortment.',
+    packSizes: 'Retail Packs',
+    imageUrl: ORIGINAL_PORTFOLIO_IMAGE,
+    status: 'published',
+    featured: false,
+    isSample: false,
+  },
+  {
+    id: 'ind-dairy-pending-photo',
+    name: 'Independence Dairy Products',
+    categoryId: 'dairy-products',
+    categoryName: 'Dairy Products',
+    description:
+      'Dairy product portfolio slot. Original product photograph requested before image display.',
+    productInfo: 'Awaiting original product photograph upload.',
+    packSizes: 'To be updated with original pack sizes',
+    imageUrl: '',
+    status: 'published',
+    featured: false,
+    isSample: false,
+  },
+  {
+    id: 'ind-ready-to-eat-pending-photo',
+    name: 'Independence Ready-to-Eat Products',
+    categoryId: 'ready-to-eat',
+    categoryName: 'Ready-to-Eat Products',
+    description:
+      'Ready-to-Eat product portfolio slot. Original product photograph requested before image display.',
+    productInfo: 'Awaiting original product photograph upload.',
+    packSizes: 'To be updated with original pack sizes',
+    imageUrl: '',
+    status: 'published',
+    featured: false,
+    isSample: false,
   },
 ];
 

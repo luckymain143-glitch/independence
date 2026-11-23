@@ -11,31 +11,35 @@ import {
   Trash2,
 } from 'lucide-react';
 import { INDIA_LOCATIONS } from '../data/indiaLocations';
-import { STAPLES_OILS_IMAGE } from '../data/seedData';
+import {
+  ORIGINAL_BRAND_SHOWCASE_IMAGE,
+  ORIGINAL_EDIBLE_OILS_IMAGE,
+  ORIGINAL_FLOURS_IMAGE,
+  ORIGINAL_PORTFOLIO_IMAGE,
+  ORIGINAL_PULSES_SUGAR_SALT_IMAGE,
+  ORIGINAL_RICE_IMAGE,
+} from '../data/seedData';
 import { auth, googleAuthProvider } from '../lib/firebase';
 import {
-  checkUserAdminAccess,
-  deleteProduct,
-  deleteTerritory,
-  fetchAdminUsers,
-  fetchAllApplications,
-  fetchApplicationDocuments,
-  fetchAuditLogs,
-  fetchEnquiries,
+  deleteProductDb,
+  deleteTerritoryDb,
+  fetchAdminOverviewDb,
+  fetchApplicationDocumentsDb,
   fetchIntegrationStatus,
-  fetchNotificationLogs,
-  fetchPrivateDocumentBlobUrl,
-  fetchProducts,
-  initializeDefaultCatalogIfEmpty,
-  saveAdminUser,
-  saveInvestmentSetting,
-  saveProduct,
-  saveTerritory,
-  saveWebsiteSettings,
-  updateApplicationWorkflow,
-  updateEnquiryStatus,
-  verifyApplicationDocument,
-} from '../services/firestoreService';
+  fetchPrivateDocumentBlobUrlDb,
+  fetchSupabaseHealth,
+  saveAdminUserDb,
+  saveInvestmentSettingDb,
+  saveProductDb,
+  saveTerritoryDb,
+  saveWebsiteSettingsDb,
+  seedDefaultCatalogDb,
+  updateApplicationWorkflowDb,
+  updateEnquiryStatusDb,
+  verifyAdminAccessDb,
+  verifyApplicationDocumentDb,
+  type SupabaseHealthStatus,
+} from '../services/databaseService';
 import {
   APPLICATION_WORKFLOW_STEPS,
   OPPORTUNITY_LABELS,
@@ -89,6 +93,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [loadingData, setLoadingData] = useState(false);
   const [statusBanner, setStatusBanner] = useState('');
+  const [errorBanner, setErrorBanner] = useState('');
 
   // Admin datasets
   const [applications, setApplications] = useState<ApplicationRecord[]>([]);
@@ -98,6 +103,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [notificationLogs, setNotificationLogs] = useState<NotificationLogRecord[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>([]);
   const [integrations, setIntegrations] = useState<IntegrationStatusResponse | null>(null);
+  const [supabaseHealth, setSupabaseHealth] = useState<SupabaseHealthStatus | null>(null);
 
   // Application filters & inspection
   const [filterCat, setFilterCat] = useState<string>('all');
@@ -115,6 +121,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [wfPublicRemark, setWfPublicRemark] = useState('');
   const [wfInternalRemark, setWfInternalRemark] = useState('');
   const [wfPendingDocs, setWfPendingDocs] = useState('');
+  const [savingWorkflow, setSavingWorkflow] = useState(false);
 
   // Product editor state
   const [prodForm, setProdForm] = useState<Partial<Product>>({
@@ -123,7 +130,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     description: '',
     productInfo: '',
     packSizes: '',
-    imageUrl: STAPLES_OILS_IMAGE,
+    imageUrl: '',
     status: 'published',
     featured: false,
     isSample: false,
@@ -131,6 +138,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
   // Territory editor state
   const [terrForm, setTerrForm] = useState({
+    id: '',
     state: 'Maharashtra',
     district: 'Pune',
     city: 'Pune',
@@ -165,27 +173,34 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     setCmsDraft(settings);
   }, [settings]);
 
+  useEffect(() => {
+    return () => {
+      if (previewDoc) {
+        previewDoc.revoke();
+      }
+    };
+  }, [previewDoc]);
+
   const loadAdminDatasets = useCallback(async () => {
     setLoadingData(true);
+    setErrorBanner('');
     try {
-      const [apps, enq, admins, notifs, audits, intStatus] = await Promise.all([
-        fetchAllApplications(),
-        fetchEnquiries(),
-        fetchAdminUsers().catch(() => []),
-        fetchNotificationLogs().catch(() => []),
-        fetchAuditLogs().catch(() => []),
+      const [health, intStatus] = await Promise.all([
+        fetchSupabaseHealth().catch(() => null),
         fetchIntegrationStatus().catch(() => null),
       ]);
-      setApplications(apps);
-      setEnquiries(enq);
-      setAdminUsers(admins);
-      setNotificationLogs(notifs);
-      setAuditLogs(audits);
+      setSupabaseHealth(health);
       setIntegrations(intStatus);
-      const prods = await fetchProducts(true);
-      setAllProducts(prods.length > 0 ? prods : products);
+
+      const overview = await fetchAdminOverviewDb();
+      setApplications(overview.applications);
+      setEnquiries(overview.enquiries);
+      setAdminUsers(overview.admins);
+      setNotificationLogs(overview.notifications);
+      setAuditLogs(overview.auditLogs);
+      setAllProducts(overview.products.length > 0 ? overview.products : products);
     } catch (err) {
-      setStatusBanner(err instanceof Error ? err.message : 'Error loading admin data.');
+      setErrorBanner(err instanceof Error ? err.message : 'Error loading Supabase admin data.');
     } finally {
       setLoadingData(false);
     }
@@ -198,7 +213,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         if (active) setIsAuthorized(false);
         return;
       }
-      const ok = await checkUserAdminAccess(user.uid, user.email);
+      const ok = await verifyAdminAccessDb();
       if (active) {
         setIsAuthorized(ok);
         if (ok) {
@@ -232,10 +247,11 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     setWfInternalRemark(app.internalRemarks || '');
     setWfPendingDocs((app.pendingDocuments || []).join(', '));
     try {
-      const docs = await fetchApplicationDocuments(app.id);
+      const docs = await fetchApplicationDocumentsDb(app.id);
       setSelectedAppDocs(docs);
-    } catch {
+    } catch (err) {
       setSelectedAppDocs([]);
+      setErrorBanner(err instanceof Error ? err.message : 'Unable to load application documents.');
     }
   };
 
@@ -244,44 +260,52 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       if (previewDoc) {
         previewDoc.revoke();
       }
-      const { objectUrl, revoke } = await fetchPrivateDocumentBlobUrl(docRecord);
+      const { objectUrl, revoke } = await fetchPrivateDocumentBlobUrlDb(docRecord);
       setPreviewDoc({ doc: docRecord, objectUrl, revoke });
     } catch (err) {
-      setStatusBanner(err instanceof Error ? err.message : 'Unable to load private document.');
+      setErrorBanner(err instanceof Error ? err.message : 'Unable to load private document.');
     }
   };
 
   const handleDownloadPrivateDoc = async (docRecord: ApplicationDocumentRecord) => {
     try {
-      const { objectUrl, revoke } = await fetchPrivateDocumentBlobUrl(docRecord);
+      const { objectUrl, revoke } = await fetchPrivateDocumentBlobUrlDb(docRecord);
       const a = document.createElement('a');
       a.href = objectUrl;
       a.download = docRecord.fileName;
       a.click();
       setTimeout(() => revoke(), 1500);
     } catch (err) {
-      setStatusBanner(err instanceof Error ? err.message : 'Unable to download private document.');
+      setErrorBanner(err instanceof Error ? err.message : 'Unable to download private document.');
     }
   };
 
   const handleSaveWorkflow = async (overrideStatus?: ApplicationStatus) => {
-    if (!selectedApp || !user?.email) return;
-    const nextStatus = overrideStatus || wfStatus;
-    const pendingList = wfPendingDocs
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
-    await updateApplicationWorkflow({
-      application: selectedApp,
-      newStatus: nextStatus,
-      publicRemarks: wfPublicRemark,
-      internalRemarks: wfInternalRemark,
-      pendingDocuments: pendingList,
-      actorEmail: user.email,
-    });
-    setStatusBanner(`Updated ${selectedApp.applicationRefId} to ${nextStatus}.`);
-    await loadAdminDatasets();
-    setSelectedApp((prev) => (prev ? { ...prev, status: nextStatus } : null));
+    if (!selectedApp || !user?.email || savingWorkflow) return;
+    setErrorBanner('');
+    setSavingWorkflow(true);
+    try {
+      const nextStatus = overrideStatus || wfStatus;
+      const pendingList = wfPendingDocs
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const updated = await updateApplicationWorkflowDb({
+        applicationId: selectedApp.id,
+        newStatus: nextStatus,
+        publicRemarks: wfPublicRemark,
+        internalRemarks: wfInternalRemark,
+        pendingDocuments: pendingList,
+      });
+      setWfStatus(updated.status);
+      setStatusBanner(`Updated ${selectedApp.applicationRefId} to ${nextStatus} in PostgreSQL.`);
+      await loadAdminDatasets();
+      setSelectedApp(updated);
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Unable to update application workflow.');
+    } finally {
+      setSavingWorkflow(false);
+    }
   };
 
   const handleExportCsv = () => {
@@ -470,14 +494,23 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             type="button"
             onClick={async () => {
               if (!user.email) return;
-              await initializeDefaultCatalogIfEmpty(user.email);
-              await onRefreshPublicData();
-              await loadAdminDatasets();
-              setStatusBanner('Verified and synced default corporate catalog & settings to Firestore.');
+              setErrorBanner('');
+              try {
+                await seedDefaultCatalogDb();
+                await onRefreshPublicData();
+                await loadAdminDatasets();
+                setStatusBanner(
+                  'Synchronized default corporate catalog & settings to Supabase PostgreSQL.'
+                );
+              } catch (err) {
+                setErrorBanner(
+                  err instanceof Error ? err.message : 'Failed to synchronize PostgreSQL seed data.'
+                );
+              }
             }}
             className="w-full px-3 py-2 bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-amber-300 rounded-lg text-left"
           >
-            Sync Default Seed to Firestore
+            Sync Default Seed to PostgreSQL
           </button>
           <button
             type="button"
@@ -509,6 +542,19 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             <span>Refresh Data</span>
           </button>
         </div>
+
+        {errorBanner && (
+          <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-800 flex items-center justify-between gap-4">
+            <span>{errorBanner}</span>
+            <button
+              type="button"
+              onClick={() => setErrorBanner('')}
+              className="font-semibold underline shrink-0"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
 
         {statusBanner && (
           <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-900 flex items-center justify-between">
@@ -564,6 +610,28 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 )
               )}
             </div>
+            {supabaseHealth && (
+              <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-wrap items-center justify-between gap-4 text-xs">
+                <div>
+                  <p className="font-bold text-[#0F2447]">
+                    Primary Database: Supabase PostgreSQL ({supabaseHealth.projectUrl})
+                  </p>
+                  <p className="text-slate-600 mt-0.5">{supabaseHealth.rlsVerifiedNote}</p>
+                  {supabaseHealth.error && (
+                    <p className="text-red-700 mt-1 font-medium">{supabaseHealth.error}</p>
+                  )}
+                </div>
+                <span
+                  className={`px-3 py-1.5 rounded-lg font-mono font-bold ${
+                    supabaseHealth.status === 'READY'
+                      ? 'bg-emerald-50 text-[#15803D] border border-emerald-200'
+                      : 'bg-amber-50 text-amber-800 border border-amber-200'
+                  }`}
+                >
+                  {supabaseHealth.status}
+                </span>
+              </div>
+            )}
           </div>
         )}
 
@@ -691,7 +759,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   </div>
                   <button
                     type="button"
-                    onClick={() => setSelectedApp(null)}
+                    onClick={() => {
+                      if (previewDoc) {
+                        previewDoc.revoke();
+                        setPreviewDoc(null);
+                      }
+                      setSelectedApp(null);
+                    }}
                     className="px-3 py-1.5 border border-slate-300 rounded text-xs"
                   >
                     Close Inspector
@@ -737,9 +811,10 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                             <p className="text-xs text-slate-500 truncate">
                               {d.fileName} ·{' '}
                               <span className="font-mono">
-                                {d.storageProvider === 'firebase_storage'
-                                  ? 'Private Storage'
-                                  : 'Private Vault'}
+                                {d.storageProvider === 'supabase_storage' ||
+                                d.storageProvider === 'firebase_storage'
+                                  ? 'Supabase Private Storage'
+                                  : 'PostgreSQL Private Vault'}
                               </span>
                             </p>
                             <p
@@ -769,17 +844,25 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                               type="button"
                               onClick={async () => {
                                 if (!user?.email) return;
-                                await verifyApplicationDocument(
-                                  selectedApp.id,
-                                  d.id,
-                                  !d.verified,
-                                  user.email
-                                );
-                                setSelectedAppDocs((prev) =>
-                                  prev.map((item) =>
-                                    item.id === d.id ? { ...item, verified: !d.verified } : item
-                                  )
-                                );
+                                setErrorBanner('');
+                                try {
+                                  await verifyApplicationDocumentDb(
+                                    selectedApp.id,
+                                    d.id,
+                                    !d.verified
+                                  );
+                                  setSelectedAppDocs((prev) =>
+                                    prev.map((item) =>
+                                      item.id === d.id ? { ...item, verified: !d.verified } : item
+                                    )
+                                  );
+                                } catch (err) {
+                                  setErrorBanner(
+                                    err instanceof Error
+                                      ? err.message
+                                      : 'Unable to update document verification status.'
+                                  );
+                                }
                               }}
                               className="px-2.5 py-1.5 bg-[#0F2447] text-white rounded text-xs font-semibold"
                             >
@@ -885,22 +968,25 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   <div className="flex flex-wrap gap-3">
                     <button
                       type="button"
+                      disabled={savingWorkflow}
                       onClick={() => handleSaveWorkflow()}
-                      className="px-4 py-2 bg-[#0F2447] text-white text-xs font-semibold rounded-lg"
+                      className="px-4 py-2 bg-[#0F2447] text-white text-xs font-semibold rounded-lg disabled:opacity-60"
                     >
-                      Save Status Update
+                      {savingWorkflow ? 'Saving...' : 'Save Status Update'}
                     </button>
                     <button
                       type="button"
+                      disabled={savingWorkflow}
                       onClick={() => handleSaveWorkflow('Approved')}
-                      className="px-4 py-2 bg-[#15803D] text-white text-xs font-semibold rounded-lg"
+                      className="px-4 py-2 bg-[#15803D] text-white text-xs font-semibold rounded-lg disabled:opacity-60"
                     >
                       Approve Application
                     </button>
                     <button
                       type="button"
+                      disabled={savingWorkflow}
                       onClick={() => handleSaveWorkflow('Rejected')}
-                      className="px-4 py-2 bg-red-700 text-white text-xs font-semibold rounded-lg"
+                      className="px-4 py-2 bg-red-700 text-white text-xs font-semibold rounded-lg disabled:opacity-60"
                     >
                       Reject Application
                     </button>
@@ -915,12 +1001,14 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         {activeTab === 'products' && (
           <div className="space-y-6">
             <form
+              id="admin-product-form"
               onSubmit={async (e) => {
                 e.preventDefault();
                 if (!user?.email) return;
-                const cat = categories.find((c) => c.id === prodForm.categoryId);
-                await saveProduct(
-                  {
+                setErrorBanner('');
+                try {
+                  const cat = categories.find((c) => c.id === prodForm.categoryId);
+                  await saveProductDb({
                     id: prodForm.id || '',
                     name: prodForm.name || '',
                     categoryId: prodForm.categoryId || 'packaged-food',
@@ -928,33 +1016,57 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     description: prodForm.description || '',
                     productInfo: prodForm.productInfo || '',
                     packSizes: prodForm.packSizes || '',
-                    imageUrl: prodForm.imageUrl || STAPLES_OILS_IMAGE,
+                    imageUrl: (prodForm.imageUrl || '').trim(),
                     status: (prodForm.status as Product['status']) || 'published',
                     featured: Boolean(prodForm.featured),
                     isSample: Boolean(prodForm.isSample),
-                  },
-                  user.email
-                );
-                setProdForm({
-                  name: '',
-                  categoryId: categories[0]?.id || 'packaged-food',
-                  description: '',
-                  productInfo: '',
-                  packSizes: '',
-                  imageUrl: STAPLES_OILS_IMAGE,
-                  status: 'published',
-                  featured: false,
-                  isSample: false,
-                });
-                await onRefreshPublicData();
-                await loadAdminDatasets();
-                setStatusBanner('Product saved to Firestore catalogue.');
+                  });
+                  setProdForm({
+                    name: '',
+                    categoryId: categories[0]?.id || 'packaged-food',
+                    description: '',
+                    productInfo: '',
+                    packSizes: '',
+                    imageUrl: '',
+                    status: 'published',
+                    featured: false,
+                    isSample: false,
+                  });
+                  await onRefreshPublicData();
+                  await loadAdminDatasets();
+                  setStatusBanner('Product saved to Supabase PostgreSQL catalogue.');
+                } catch (err) {
+                  setErrorBanner(err instanceof Error ? err.message : 'Unable to save product.');
+                }
               }}
               className="bg-white border border-slate-200 rounded-xl p-6 space-y-4"
             >
-              <h2 className="font-display text-lg font-bold text-[#0F2447]">
-                {prodForm.id ? 'Edit Product' : 'Add New FMCG Product'}
-              </h2>
+              <div className="flex items-center justify-between gap-4">
+                <h2 className="font-display text-lg font-bold text-[#0F2447]">
+                  {prodForm.id ? 'Edit Product' : 'Add New FMCG Product'}
+                </h2>
+                {prodForm.id && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setProdForm({
+                        name: '',
+                        categoryId: categories[0]?.id || 'packaged-food',
+                        description: '',
+                        productInfo: '',
+                        packSizes: '',
+                        imageUrl: '',
+                        status: 'published',
+                        featured: false,
+                        isSample: false,
+                      })
+                    }
+                    className="px-3 py-1.5 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Cancel Edit
+                  </button>
+                )}
+              </div>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <input
                   required
@@ -1001,6 +1113,33 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   <option value="draft">Draft</option>
                   <option value="archived">Archived</option>
                 </select>
+                <input
+                  type="text"
+                  value={prodForm.productInfo || ''}
+                  onChange={(e) => setProdForm({ ...prodForm, productInfo: e.target.value })}
+                  placeholder="Product Information / Technical Specifications (optional)"
+                  className="md:col-span-3 px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+                <select
+                  value={prodForm.imageUrl || ''}
+                  onChange={(e) => setProdForm({ ...prodForm, imageUrl: e.target.value })}
+                  className="md:col-span-2 px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+                >
+                  <option value="">No Image (Empty Placeholder — Awaiting Original Photo)</option>
+                  <option value={ORIGINAL_FLOURS_IMAGE}>Original Photo: Flours (Atta, Rawa Suji, Besan)</option>
+                  <option value={ORIGINAL_EDIBLE_OILS_IMAGE}>Original Photo: Edible Oils</option>
+                  <option value={ORIGINAL_RICE_IMAGE}>Original Photo: Basmati &amp; Regional Rice</option>
+                  <option value={ORIGINAL_PULSES_SUGAR_SALT_IMAGE}>Original Photo: Pulses, Sugar &amp; Salt</option>
+                  <option value={ORIGINAL_BRAND_SHOWCASE_IMAGE}>Original Photo: Independence Core Lineup Cover</option>
+                  <option value={ORIGINAL_PORTFOLIO_IMAGE}>Original Photo: Water, Beverages &amp; Snacks Portfolio</option>
+                </select>
+                <input
+                  type="text"
+                  value={prodForm.imageUrl || ''}
+                  onChange={(e) => setProdForm({ ...prodForm, imageUrl: e.target.value })}
+                  placeholder="Or paste original photo path/URL"
+                  className="px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
               </div>
               <div className="flex items-center gap-4">
                 <label className="flex items-center gap-2 text-xs">
@@ -1016,7 +1155,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0F2447] text-white text-xs font-semibold rounded-lg"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Save Product</span>
+                  <span>{prodForm.id ? 'Update Product' : 'Save Product'}</span>
                 </button>
               </div>
             </form>
@@ -1040,7 +1179,12 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       <td className="px-4 py-3 text-right space-x-2">
                         <button
                           type="button"
-                          onClick={() => setProdForm(p)}
+                          onClick={() => {
+                            setProdForm(p);
+                            document
+                              .getElementById('admin-product-form')
+                              ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                          }}
                           className="text-[#0F2447] font-semibold hover:underline"
                         >
                           Edit
@@ -1049,9 +1193,17 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                           type="button"
                           onClick={async () => {
                             if (!user?.email) return;
-                            await deleteProduct(p.id, user.email);
-                            await onRefreshPublicData();
-                            await loadAdminDatasets();
+                            setErrorBanner('');
+                            try {
+                              await deleteProductDb(p.id);
+                              await onRefreshPublicData();
+                              await loadAdminDatasets();
+                              setStatusBanner(`Removed product "${p.name}" from PostgreSQL.`);
+                            } catch (err) {
+                              setErrorBanner(
+                                err instanceof Error ? err.message : 'Unable to remove product.'
+                              );
+                            }
                           }}
                           className="text-red-700 font-semibold hover:underline"
                         >
@@ -1070,13 +1222,19 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         {activeTab === 'territories' && (
           <div className="space-y-6">
             <form
+              id="admin-territory-form"
               onSubmit={async (e) => {
                 e.preventDefault();
                 if (!user?.email) return;
-                const stObj = INDIA_LOCATIONS.find((s) => s.name === terrForm.state);
-                await saveTerritory(
-                  {
-                    id: '',
+                setErrorBanner('');
+                if (!/^[0-9]{6}$/.test(terrForm.pinCode)) {
+                  setErrorBanner('Territory PIN code must be exactly 6 digits.');
+                  return;
+                }
+                try {
+                  const stObj = INDIA_LOCATIONS.find((s) => s.name === terrForm.state);
+                  await saveTerritoryDb({
+                    id: terrForm.id || '',
                     state: terrForm.state,
                     stateType: stObj?.type || 'State',
                     district: terrForm.district,
@@ -1085,17 +1243,63 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     status: terrForm.status,
                     availableCategories: terrForm.availableCategories,
                     allocatedPartner: terrForm.allocatedPartner,
-                  },
-                  user.email
-                );
-                await onRefreshPublicData();
-                setStatusBanner('Territory rule saved.');
+                  });
+                  setTerrForm({
+                    id: '',
+                    state: 'Maharashtra',
+                    district: 'Pune',
+                    city: 'Pune',
+                    pinCode: '411001',
+                    status: 'open',
+                    allocatedPartner: '',
+                    availableCategories: [
+                      'dealership',
+                      'cf_agency',
+                      'super_stockist',
+                      'distributorship',
+                    ],
+                  });
+                  await onRefreshPublicData();
+                  await loadAdminDatasets();
+                  setStatusBanner('Territory rule saved to Supabase PostgreSQL.');
+                } catch (err) {
+                  setErrorBanner(err instanceof Error ? err.message : 'Unable to save territory.');
+                }
               }}
               className="bg-white border border-slate-200 rounded-xl p-6 space-y-4"
             >
-              <h2 className="font-display text-lg font-bold text-[#0F2447]">
-                Configure Territory Status (28 States &amp; 8 UTs)
-              </h2>
+              <div className="flex items-center justify-between gap-4">
+                <h2 className="font-display text-lg font-bold text-[#0F2447]">
+                  {terrForm.id
+                    ? 'Edit Territory Rule'
+                    : 'Configure Territory Status (28 States & 8 UTs)'}
+                </h2>
+                {terrForm.id && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setTerrForm({
+                        id: '',
+                        state: 'Maharashtra',
+                        district: 'Pune',
+                        city: 'Pune',
+                        pinCode: '411001',
+                        status: 'open',
+                        allocatedPartner: '',
+                        availableCategories: [
+                          'dealership',
+                          'cf_agency',
+                          'super_stockist',
+                          'distributorship',
+                        ],
+                      })
+                    }
+                    className="px-3 py-1.5 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700"
+                  >
+                    Cancel Edit
+                  </button>
+                )}
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                 <select
                   value={terrForm.state}
@@ -1138,11 +1342,12 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   required
                   type="text"
                   maxLength={6}
+                  pattern="^[0-9]{6}$"
                   value={terrForm.pinCode}
                   onChange={(e) =>
-                    setTerrForm({ ...terrForm, pinCode: e.target.value.replace(/\D/g, '') })
+                    setTerrForm({ ...terrForm, pinCode: e.target.value.replace(/\D/g, '').slice(0, 6) })
                   }
-                  placeholder="PIN Code"
+                  placeholder="6-Digit PIN Code"
                   className="px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
                 />
                 <select
@@ -1157,11 +1362,52 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   <option value="allocated">Allocated</option>
                 </select>
               </div>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-center text-xs">
+                <div className="space-y-1.5">
+                  <p className="font-semibold text-slate-700">Available Opportunity Categories</p>
+                  <div className="flex flex-wrap gap-3">
+                    {(
+                      ['dealership', 'cf_agency', 'super_stockist', 'distributorship'] as OpportunityCategory[]
+                    ).map((cat) => {
+                      const checked = terrForm.availableCategories.includes(cat);
+                      return (
+                        <label key={cat} className="inline-flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) => {
+                              setTerrForm((prev) => ({
+                                ...prev,
+                                availableCategories: e.target.checked
+                                  ? [...prev.availableCategories, cat]
+                                  : prev.availableCategories.filter((c) => c !== cat),
+                              }));
+                            }}
+                          />
+                          <span>{OPPORTUNITY_LABELS[cat]}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Allocated Partner / Note (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={terrForm.allocatedPartner}
+                    onChange={(e) => setTerrForm({ ...terrForm, allocatedPartner: e.target.value })}
+                    placeholder="Assigned partner enterprise or territory note"
+                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                  />
+                </div>
+              </div>
               <button
                 type="submit"
                 className="px-4 py-2 bg-[#0F2447] text-white text-xs font-semibold rounded-lg"
               >
-                Save Territory Rule
+                {terrForm.id ? 'Update Territory Rule' : 'Save Territory Rule'}
               </button>
             </form>
 
@@ -1173,13 +1419,14 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     <th className="px-4 py-3">District &amp; City</th>
                     <th className="px-4 py-3">PIN</th>
                     <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3 text-right">Remove</th>
+                    <th className="px-4 py-3">Open Categories</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {territories.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="px-4 py-6 text-center text-slate-500">
+                      <td colSpan={6} className="px-4 py-6 text-center text-slate-500">
                         All 36 States/UTs default to Open unless restricted above.
                       </td>
                     </tr>
@@ -1192,13 +1439,48 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                         </td>
                         <td className="px-4 py-3 font-mono-tabular">{t.pinCode}</td>
                         <td className="px-4 py-3 uppercase font-semibold">{t.status}</td>
-                        <td className="px-4 py-3 text-right">
+                        <td className="px-4 py-3 text-slate-600">
+                          {t.availableCategories.length > 0
+                            ? t.availableCategories.map((c) => OPPORTUNITY_LABELS[c]).join(', ')
+                            : 'None'}
+                        </td>
+                        <td className="px-4 py-3 text-right space-x-3">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setTerrForm({
+                                id: t.id,
+                                state: t.state,
+                                district: t.district,
+                                city: t.city,
+                                pinCode: t.pinCode,
+                                status: t.status,
+                                allocatedPartner: t.allocatedPartner || '',
+                                availableCategories: t.availableCategories || [],
+                              });
+                              document
+                                .getElementById('admin-territory-form')
+                                ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                            }}
+                            className="text-[#0F2447] font-semibold hover:underline"
+                          >
+                            Edit
+                          </button>
                           <button
                             type="button"
                             onClick={async () => {
                               if (!user?.email) return;
-                              await deleteTerritory(t.id, user.email);
-                              await onRefreshPublicData();
+                              setErrorBanner('');
+                              try {
+                                await deleteTerritoryDb(t.id);
+                                await onRefreshPublicData();
+                                await loadAdminDatasets();
+                                setStatusBanner(`Removed territory rule for ${t.city}, ${t.state}.`);
+                              } catch (err) {
+                                setErrorBanner(
+                                  err instanceof Error ? err.message : 'Unable to delete territory.'
+                                );
+                              }
                             }}
                             className="text-red-700"
                           >
@@ -1238,6 +1520,15 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
               <div>
+                <label className="block font-semibold mb-1">Opportunity Display Title</label>
+                <input
+                  type="text"
+                  value={invDraft.title}
+                  onChange={(e) => setInvDraft({ ...invDraft, title: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
                 <label className="block font-semibold mb-1">Terms Label</label>
                 <select
                   value={invDraft.termsLabel}
@@ -1255,6 +1546,15 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     Subject to Territory Assessment
                   </option>
                 </select>
+              </div>
+              <div className="md:col-span-2">
+                <label className="block font-semibold mb-1">Opportunity Summary</label>
+                <textarea
+                  rows={2}
+                  value={invDraft.summary}
+                  onChange={(e) => setInvDraft({ ...invDraft, summary: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                />
               </div>
               <div>
                 <label className="block font-semibold mb-1">Initial Investment</label>
@@ -1312,12 +1612,50 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg"
                 />
               </div>
-              <div>
+              <div className="md:col-span-2">
                 <label className="block font-semibold mb-1">Other Applicable Charges</label>
                 <input
                   type="text"
                   value={invDraft.otherCharges || ''}
                   onChange={(e) => setInvDraft({ ...invDraft, otherCharges: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold mb-1">
+                  Eligibility Points (One per line)
+                </label>
+                <textarea
+                  rows={4}
+                  value={(invDraft.eligibilityPoints || []).join('\n')}
+                  onChange={(e) =>
+                    setInvDraft({
+                      ...invDraft,
+                      eligibilityPoints: e.target.value
+                        .split('\n')
+                        .map((s) => s.trim())
+                        .filter(Boolean),
+                    })
+                  }
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold mb-1">
+                  Required Documents Checklist (One per line)
+                </label>
+                <textarea
+                  rows={4}
+                  value={(invDraft.requiredDocuments || []).join('\n')}
+                  onChange={(e) =>
+                    setInvDraft({
+                      ...invDraft,
+                      requiredDocuments: e.target.value
+                        .split('\n')
+                        .map((s) => s.trim())
+                        .filter(Boolean),
+                    })
+                  }
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg"
                 />
               </div>
@@ -1336,9 +1674,16 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               type="button"
               onClick={async () => {
                 if (!user?.email) return;
-                await saveInvestmentSetting(invDraft, user.email);
-                await onRefreshPublicData();
-                setStatusBanner(`Updated investment terms for ${invDraft.title}.`);
+                setErrorBanner('');
+                try {
+                  await saveInvestmentSettingDb(invDraft);
+                  await onRefreshPublicData();
+                  setStatusBanner(`Updated investment terms for ${invDraft.title} in PostgreSQL.`);
+                } catch (err) {
+                  setErrorBanner(
+                    err instanceof Error ? err.message : 'Unable to save investment terms.'
+                  );
+                }
               }}
               className="px-5 py-2.5 bg-[#0F2447] text-white text-xs font-semibold rounded-lg"
             >
@@ -1349,9 +1694,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
         {/* TAB 6: CMS */}
         {activeTab === 'cms' && (
-          <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4 text-xs">
+          <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-6 text-xs">
             <h2 className="font-display text-lg font-bold text-[#0F2447]">
-              Website Content &amp; Contact Settings
+              Website Content, Corporate Profile &amp; Contact Settings
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
@@ -1369,6 +1714,24 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   type="text"
                   value={cmsDraft.tagline}
                   onChange={(e) => setCmsDraft({ ...cmsDraft, tagline: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold mb-1">Hero Heading</label>
+                <input
+                  type="text"
+                  value={cmsDraft.heroHeading}
+                  onChange={(e) => setCmsDraft({ ...cmsDraft, heroHeading: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold mb-1">Hero Subheading</label>
+                <input
+                  type="text"
+                  value={cmsDraft.heroSubheading}
+                  onChange={(e) => setCmsDraft({ ...cmsDraft, heroSubheading: e.target.value })}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg"
                 />
               </div>
@@ -1418,14 +1781,149 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg"
                 />
               </div>
+              <div>
+                <label className="block font-semibold mb-1">Vision</label>
+                <textarea
+                  rows={3}
+                  value={cmsDraft.vision || ''}
+                  onChange={(e) => setCmsDraft({ ...cmsDraft, vision: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold mb-1">Mission</label>
+                <textarea
+                  rows={3}
+                  value={cmsDraft.mission || ''}
+                  onChange={(e) => setCmsDraft({ ...cmsDraft, mission: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div className="md:col-span-2">
+                <label className="block font-semibold mb-1">Business Objectives</label>
+                <textarea
+                  rows={3}
+                  value={cmsDraft.objectives || ''}
+                  onChange={(e) => setCmsDraft({ ...cmsDraft, objectives: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold mb-1">Quality Commitment</label>
+                <textarea
+                  rows={3}
+                  value={cmsDraft.qualityCommitment || ''}
+                  onChange={(e) => setCmsDraft({ ...cmsDraft, qualityCommitment: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold mb-1">Distribution Strategy</label>
+                <textarea
+                  rows={3}
+                  value={cmsDraft.distributionStrategy || ''}
+                  onChange={(e) =>
+                    setCmsDraft({ ...cmsDraft, distributionStrategy: e.target.value })
+                  }
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                />
+              </div>
             </div>
+
+            {/* FAQs Editor */}
+            <div className="border-t border-slate-200 pt-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="font-display text-sm font-bold text-[#0F2447]">
+                  Frequently Asked Questions ({(cmsDraft.faqs || []).length})
+                </h3>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCmsDraft({
+                      ...cmsDraft,
+                      faqs: [
+                        ...(cmsDraft.faqs || []),
+                        { category: 'General', question: 'New Question', answer: 'Answer details' },
+                      ],
+                    })
+                  }
+                  className="inline-flex items-center gap-1 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-[#0F2447] font-semibold rounded-lg"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add FAQ</span>
+                </button>
+              </div>
+              <div className="space-y-3">
+                {(cmsDraft.faqs || []).map((faq, idx) => (
+                  <div
+                    key={idx}
+                    className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-2"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="text"
+                        value={faq.category}
+                        onChange={(e) => {
+                          const next = [...(cmsDraft.faqs || [])];
+                          next[idx] = { ...faq, category: e.target.value };
+                          setCmsDraft({ ...cmsDraft, faqs: next });
+                        }}
+                        placeholder="Category"
+                        className="w-36 px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+                      />
+                      <input
+                        type="text"
+                        value={faq.question}
+                        onChange={(e) => {
+                          const next = [...(cmsDraft.faqs || [])];
+                          next[idx] = { ...faq, question: e.target.value };
+                          setCmsDraft({ ...cmsDraft, faqs: next });
+                        }}
+                        placeholder="Question"
+                        className="flex-1 min-w-[200px] px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = (cmsDraft.faqs || []).filter((_, i) => i !== idx);
+                          setCmsDraft({ ...cmsDraft, faqs: next });
+                        }}
+                        aria-label="Remove FAQ"
+                        className="p-1.5 text-red-700 hover:bg-red-50 rounded"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <textarea
+                      rows={2}
+                      value={faq.answer}
+                      onChange={(e) => {
+                        const next = [...(cmsDraft.faqs || [])];
+                        next[idx] = { ...faq, answer: e.target.value };
+                        setCmsDraft({ ...cmsDraft, faqs: next });
+                      }}
+                      placeholder="Answer"
+                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+
             <button
               type="button"
               onClick={async () => {
                 if (!user?.email) return;
-                await saveWebsiteSettings(cmsDraft, user.email);
-                await onRefreshPublicData();
-                setStatusBanner('Website content and contact details published.');
+                setErrorBanner('');
+                try {
+                  await saveWebsiteSettingsDb(cmsDraft);
+                  await onRefreshPublicData();
+                  setStatusBanner('Website content and contact details published to PostgreSQL.');
+                } catch (err) {
+                  setErrorBanner(
+                    err instanceof Error ? err.message : 'Unable to publish website settings.'
+                  );
+                }
               }}
               className="px-5 py-2.5 bg-[#0F2447] text-white text-xs font-semibold rounded-lg"
             >
@@ -1469,13 +1967,22 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                           value={enq.status}
                           onChange={async (e) => {
                             if (!user?.email) return;
+                            setErrorBanner('');
                             const next = e.target.value as EnquiryRecord['status'];
-                            await updateEnquiryStatus(enq.id, next, user.email);
-                            setEnquiries((prev) =>
-                              prev.map((item) =>
-                                item.id === enq.id ? { ...item, status: next } : item
-                              )
-                            );
+                            try {
+                              await updateEnquiryStatusDb(enq.id, next);
+                              setEnquiries((prev) =>
+                                prev.map((item) =>
+                                  item.id === enq.id ? { ...item, status: next } : item
+                                )
+                              );
+                            } catch (err) {
+                              setErrorBanner(
+                                err instanceof Error
+                                  ? err.message
+                                  : 'Unable to update enquiry status.'
+                              );
+                            }
                           }}
                           className="px-2 py-1 border border-slate-300 rounded bg-white"
                         >
@@ -1495,6 +2002,50 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         {/* TAB 8: SYSTEM, ROLES & LOGS */}
         {activeTab === 'system' && (
           <div className="space-y-6">
+            {/* Supabase PostgreSQL & Storage Health */}
+            {supabaseHealth && (
+              <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+                <h2 className="font-display text-lg font-bold text-[#0F2447]">
+                  Supabase PostgreSQL &amp; Private Document Bucket Status
+                </h2>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                  <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg">
+                    <p className="font-bold text-[#0F2447] uppercase">PostgreSQL Database</p>
+                    <p className="text-slate-600 mt-1 truncate">{supabaseHealth.projectUrl}</p>
+                    <p
+                      className={`mt-2 font-mono font-bold ${
+                        supabaseHealth.status === 'READY' ? 'text-[#15803D]' : 'text-amber-700'
+                      }`}
+                    >
+                      {supabaseHealth.status}
+                    </p>
+                  </div>
+                  <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg">
+                    <p className="font-bold text-[#0F2447] uppercase">Schema &amp; RLS Policies</p>
+                    <p className="text-slate-600 mt-1">{supabaseHealth.rlsVerifiedNote}</p>
+                    <p
+                      className={`mt-2 font-mono font-bold ${
+                        supabaseHealth.schemaReady ? 'text-[#15803D]' : 'text-amber-700'
+                      }`}
+                    >
+                      {supabaseHealth.schemaReady ? 'READY' : 'NOT READY'}
+                    </p>
+                  </div>
+                  <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg">
+                    <p className="font-bold text-[#0F2447] uppercase">Private Storage Bucket</p>
+                    <p className="text-slate-600 mt-1">partner-documents (non-public)</p>
+                    <p
+                      className={`mt-2 font-mono font-bold ${
+                        supabaseHealth.storageBucketReady ? 'text-[#15803D]' : 'text-amber-700'
+                      }`}
+                    >
+                      {supabaseHealth.storageBucketReady ? 'READY' : 'NOT READY'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Notification Integration Health */}
             <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
               <h2 className="font-display text-lg font-bold text-[#0F2447]">
@@ -1530,16 +2081,24 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 onSubmit={async (e) => {
                   e.preventDefault();
                   if (!user?.email) return;
-                  await saveAdminUser(newAdmin, user.email);
-                  setNewAdmin({
-                    id: '',
-                    uid: '',
-                    email: '',
-                    displayName: '',
-                    role: 'operations_admin',
-                    active: true,
-                  });
-                  await loadAdminDatasets();
+                  setErrorBanner('');
+                  try {
+                    await saveAdminUserDb(newAdmin);
+                    setNewAdmin({
+                      id: '',
+                      uid: '',
+                      email: '',
+                      displayName: '',
+                      role: 'operations_admin',
+                      active: true,
+                    });
+                    await loadAdminDatasets();
+                    setStatusBanner('Administrator role record saved in Supabase PostgreSQL.');
+                  } catch (err) {
+                    setErrorBanner(
+                      err instanceof Error ? err.message : 'Unable to save administrator role.'
+                    );
+                  }
                 }}
                 className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs"
               >
@@ -1590,8 +2149,77 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 </button>
               </form>
 
-              <div className="text-xs text-slate-600">
-                Active Configured Admins: {adminUsers.length} (plus primary bootstrapped super-admin)
+              <div className="text-xs text-slate-600 space-y-2">
+                <p>
+                  Active Configured Admins: {adminUsers.filter((a) => a.active).length} /{' '}
+                  {adminUsers.length} (plus primary bootstrapped super-admin)
+                </p>
+                {adminUsers.length > 0 && (
+                  <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 border-b border-slate-200">
+                        <tr>
+                          <th className="px-3 py-2">Name</th>
+                          <th className="px-3 py-2">Email</th>
+                          <th className="px-3 py-2">Role</th>
+                          <th className="px-3 py-2">Status</th>
+                          <th className="px-3 py-2 text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {adminUsers.map((adm) => (
+                          <tr key={adm.id}>
+                            <td className="px-3 py-2 font-semibold">{adm.displayName}</td>
+                            <td className="px-3 py-2">{adm.email}</td>
+                            <td className="px-3 py-2 font-mono">{adm.role}</td>
+                            <td className="px-3 py-2">
+                              <span
+                                className={`font-semibold ${
+                                  adm.active ? 'text-[#15803D]' : 'text-red-700'
+                                }`}
+                              >
+                                {adm.active ? 'ACTIVE' : 'DISABLED'}
+                              </span>
+                            </td>
+                            <td className="px-3 py-2 text-right space-x-2">
+                              <button
+                                type="button"
+                                onClick={() => setNewAdmin(adm)}
+                                className="text-[#0F2447] font-semibold hover:underline"
+                              >
+                                Edit
+                              </button>
+                              {adm.email.toLowerCase() !== 'luckymain143@gmail.com' && (
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    setErrorBanner('');
+                                    try {
+                                      await saveAdminUserDb({ ...adm, active: !adm.active });
+                                      await loadAdminDatasets();
+                                      setStatusBanner(
+                                        `${adm.active ? 'Disabled' : 'Activated'} admin ${adm.email}.`
+                                      );
+                                    } catch (err) {
+                                      setErrorBanner(
+                                        err instanceof Error
+                                          ? err.message
+                                          : 'Unable to update admin status.'
+                                      );
+                                    }
+                                  }}
+                                  className="text-amber-700 font-semibold hover:underline"
+                                >
+                                  {adm.active ? 'Disable' : 'Activate'}
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
             </div>
 

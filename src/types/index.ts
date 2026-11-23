@@ -134,7 +134,11 @@ export interface ApplicationDocumentRecord {
   fileName: string;
   mimeType: 'application/pdf' | 'image/jpeg' | 'image/png' | 'image/webp';
   fileSize: number;
-  storageProvider: 'firebase_storage' | 'firestore_private_vault';
+  storageProvider:
+    | 'supabase_storage'
+    | 'postgres_private_vault'
+    | 'firebase_storage'
+    | 'firestore_private_vault';
   storagePath?: string;
   dataUrl?: string;
   verified: boolean;

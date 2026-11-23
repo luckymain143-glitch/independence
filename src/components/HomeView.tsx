@@ -7,26 +7,30 @@ import {
   Handshake,
   Headset,
   MapPin,
+  Package,
   Search,
   ShieldCheck,
 } from 'lucide-react';
 import {
-  DAIRY_MEALS_IMAGE,
-  HERO_BANNER_IMAGE,
   LOGISTICS_IMAGE,
-  SPICES_TEA_IMAGE,
-  STAPLES_OILS_IMAGE,
+  ORIGINAL_BRAND_SHOWCASE_IMAGE,
+  ORIGINAL_EDIBLE_OILS_IMAGE,
+  ORIGINAL_FLOURS_IMAGE,
+  ORIGINAL_PORTFOLIO_IMAGE,
+  ORIGINAL_PULSES_SUGAR_SALT_IMAGE,
+  ORIGINAL_RICE_IMAGE,
+  resolveAuthenticProductImage,
 } from '../data/seedData';
 import { INDIA_LOCATIONS } from '../data/indiaLocations';
 import type { Product, ProductCategory, Territory, WebsiteSettings } from '../types';
-import type { AppRoute } from './Header';
+import type { AppRoute, NavigateOptions } from './Header';
 
 interface HomeViewProps {
   settings: WebsiteSettings;
   categories: ProductCategory[];
   products: Product[];
   territories: Territory[];
-  onNavigate: (route: AppRoute) => void;
+  onNavigate: (route: AppRoute, options?: NavigateOptions) => void;
   onQuickTrack?: (refId: string) => void;
 }
 
@@ -42,6 +46,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   const quickStateData = INDIA_LOCATIONS.find((s) => s.name === quickState);
   const stateTerritoryOverrides = territories.filter((t) => t.state === quickState);
+  const heroRightImage =
+    resolveAuthenticProductImage(settings.heroBannerUrl) || ORIGINAL_PORTFOLIO_IMAGE;
 
   const handleQuickTrackSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,20 +60,20 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   return (
     <div className="bg-[#F4F7FB]">
-      {/* 1. Hero Banner matching reference aesthetic */}
+      {/* 1. Hero Banner with Original Unmodified Product Showcase */}
       <section className="relative bg-gradient-to-b from-[#EAF3FC] via-white to-[#FFF7ED] overflow-hidden border-b border-slate-200">
         {/* Subtle decorative tricolour top wave */}
         <div className="h-1.5 w-full bg-gradient-to-r from-[#FF9933] via-white to-[#138808]" />
 
         <div className="max-w-[1380px] mx-auto px-4 sm:px-6 pt-8 pb-16 lg:pt-10 lg:pb-20 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-          {/* Left Visual Showcase */}
+          {/* Left Visual Showcase — Original Brand Lineup Uncropped */}
           <div className="hidden lg:block lg:col-span-3">
-            <div className="rounded-2xl overflow-hidden border-2 border-white shadow-lg bg-white aspect-[4/3]">
+            <div className="rounded-2xl border border-slate-200 shadow-lg bg-white p-2 h-64 sm:h-72 flex items-center justify-center">
               <img
-                src={SPICES_TEA_IMAGE}
-                alt="INDEPENDENCE FMCG authentic Indian spices, tea, and snacks"
+                src={ORIGINAL_BRAND_SHOWCASE_IMAGE}
+                alt="Independence Kan Kan Mein Bharat original Atta, Oil, Rice, Dal, Spices and Sugar lineup"
                 referrerPolicy="no-referrer"
-                className="w-full h-full object-cover"
+                className="w-full h-full object-contain"
               />
             </div>
           </div>
@@ -93,52 +99,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <p className="text-base sm:text-lg font-bold text-[#0F2D6B] pt-1">
               Build Your FMCG Business with Independence
             </p>
-
-            {/* Prominent Color-Coded Opportunity Pills */}
-            <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
-              <button
-                type="button"
-                onClick={() => onNavigate('/opportunities/dealership')}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs sm:text-sm font-bold rounded-full shadow-sm transition-colors whitespace-nowrap"
-              >
-                <span>Apply for Dealership</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('/opportunities/cf-agency')}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#0B5ED7] hover:bg-[#094BB0] text-white text-xs sm:text-sm font-bold rounded-full shadow-sm transition-colors whitespace-nowrap"
-              >
-                <span>Apply for C&amp;F Agency</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('/opportunities/super-stockist')}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#F97316] hover:bg-[#EA580C] text-white text-xs sm:text-sm font-bold rounded-full shadow-sm transition-colors whitespace-nowrap"
-              >
-                <span>Apply for Super Stockist</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('/opportunities/distributorship')}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#15803D] hover:bg-[#166534] text-white text-xs sm:text-sm font-bold rounded-full shadow-sm transition-colors whitespace-nowrap"
-              >
-                <span>Apply for Distributorship</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
           </div>
 
-          {/* Right Product Assortment Showcase */}
+          {/* Right Product Assortment Showcase — Original Uncropped Assortment */}
           <div className="lg:col-span-3">
-            <div className="rounded-2xl overflow-hidden border-2 border-white shadow-lg bg-white aspect-[4/3]">
+            <div className="rounded-2xl border border-slate-200 shadow-lg bg-white p-2 h-64 sm:h-72 flex items-center justify-center">
               <img
-                src={settings.heroBannerUrl || HERO_BANNER_IMAGE}
-                alt="INDEPENDENCE FMCG food, grocery staples, and beverage showcase"
+                src={heroRightImage}
+                alt="INDEPENDENCE FMCG original water, beverages, edible oil, flour, and snacks assortment"
                 referrerPolicy="no-referrer"
-                className="w-full h-full object-cover"
+                className="w-full h-full object-contain"
               />
             </div>
           </div>
@@ -206,7 +176,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             {
               title: 'FMCG Dealership',
               desc: 'Grow with our Retail Dealership Program',
-              img: HERO_BANNER_IMAGE,
+              img: ORIGINAL_BRAND_SHOWCASE_IMAGE,
               border: 'border-[#EF4444]',
               titleColor: 'text-[#DC2626]',
               btnColor: 'bg-[#DC2626] hover:bg-[#B91C1C]',
@@ -224,7 +194,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             {
               title: 'Super Stockist',
               desc: 'Expand Your Reach with Super Stockist Opportunity',
-              img: STAPLES_OILS_IMAGE,
+              img: ORIGINAL_EDIBLE_OILS_IMAGE,
               border: 'border-[#22C55E]',
               titleColor: 'text-[#15803D]',
               btnColor: 'bg-[#15803D] hover:bg-[#166534]',
@@ -233,7 +203,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             {
               title: 'Distributorship',
               desc: 'Build a Strong Distribution Network',
-              img: DAIRY_MEALS_IMAGE,
+              img: ORIGINAL_FLOURS_IMAGE,
               border: 'border-[#F97316]',
               titleColor: 'text-[#EA580C]',
               btnColor: 'bg-[#F97316] hover:bg-[#EA580C]',
@@ -244,13 +214,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
               key={card.title}
               className={`bg-white border-2 ${card.border} rounded-xl p-4 shadow-sm flex items-center gap-3.5`}
             >
-              <div className="w-28 h-28 rounded-lg overflow-hidden bg-slate-100 shrink-0 border border-slate-200">
+              <div className="w-28 h-28 rounded-lg bg-white shrink-0 border border-slate-200 p-1.5 flex items-center justify-center">
                 <img
                   src={card.img}
                   alt={card.title}
                   loading="lazy"
                   referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover"
+                  className="w-full h-full object-contain"
                 />
               </div>
               <div className="flex-1 min-w-0 flex flex-col justify-between space-y-2.5">
@@ -287,28 +257,35 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <div className="p-5">
                 <div className="grid grid-cols-5 gap-2 text-center">
                   {[
-                    { label: 'Food Products', img: HERO_BANNER_IMAGE },
-                    { label: 'Beverages', img: SPICES_TEA_IMAGE },
-                    { label: 'Snacks', img: SPICES_TEA_IMAGE },
-                    { label: 'Grocery', img: STAPLES_OILS_IMAGE },
-                    { label: 'Dairy', img: DAIRY_MEALS_IMAGE },
+                    { label: 'Food Products', catId: 'packaged-food', img: ORIGINAL_PULSES_SUGAR_SALT_IMAGE },
+                    { label: 'Beverages', catId: 'tea-beverages', img: ORIGINAL_PORTFOLIO_IMAGE },
+                    { label: 'Snacks', catId: 'snacks-namkeen', img: ORIGINAL_PORTFOLIO_IMAGE },
+                    { label: 'Grocery', catId: 'grocery-staples', img: ORIGINAL_RICE_IMAGE },
+                    { label: 'Dairy', catId: 'dairy-products', img: '' },
                   ].map((item) => (
                     <button
                       key={item.label}
                       type="button"
-                      onClick={() => onNavigate('/products')}
+                      onClick={() => onNavigate('/products', { productCategory: item.catId })}
                       className="group flex flex-col items-center gap-1.5"
                     >
-                      <div className="w-full aspect-square rounded-lg overflow-hidden border border-slate-200 bg-slate-50">
-                        <img
-                          src={item.img}
-                          alt={item.label}
-                          loading="lazy"
-                          referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                        />
+                      <div className="w-full aspect-square rounded-lg border border-slate-200 bg-white p-1 flex items-center justify-center group-hover:border-[#0F2D6B] transition-colors">
+                        {item.img ? (
+                          <img
+                            src={item.img}
+                            alt={item.label}
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-contain"
+                          />
+                        ) : (
+                          <div className="w-full h-full rounded border border-dashed border-slate-300 bg-slate-50 flex flex-col items-center justify-center text-slate-400 p-1">
+                            <Package className="w-4 h-4" />
+                            <span className="text-[9px] leading-tight mt-0.5">Add Photo</span>
+                          </div>
+                        )}
                       </div>
-                      <span className="text-[11px] font-semibold text-slate-700 leading-tight">
+                      <span className="text-[11px] font-semibold text-slate-700 leading-tight group-hover:text-[#0F2D6B]">
                         {item.label}
                       </span>
                     </button>
@@ -391,13 +368,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     </li>
                   ))}
                 </ul>
-                <div className="col-span-5 rounded-lg overflow-hidden border border-slate-200 aspect-[4/3] bg-slate-100">
+                <div className="col-span-5 rounded-lg border border-slate-200 h-28 bg-white p-1 flex items-center justify-center">
                   <img
                     src={LOGISTICS_IMAGE}
                     alt="INDEPENDENCE FMCG Pan-India logistics hub"
                     loading="lazy"
                     referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-contain"
                   />
                 </div>
               </div>
@@ -414,6 +391,114 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </div>
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* 4B. Original Independence Product Portfolio Showcase (Uncropped Original Photography) */}
+      <section className="max-w-[1380px] mx-auto px-4 sm:px-6 pb-12">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+          <div>
+            <p className="text-xs font-bold tracking-wider text-[#EA580C] uppercase">
+              ORIGINAL PRODUCT PHOTOGRAPHY
+            </p>
+            <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0F2D6B]">
+              Independence Product Range Showcase
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('/products')}
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0B5ED7] hover:underline self-start sm:self-auto"
+          >
+            <span>Open Full Product Catalogue</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          {[
+            {
+              title: 'Independence Flours',
+              subtitle: 'Chakki Fresh Atta · Rawa Suji · Besan',
+              catId: 'grocery-staples',
+              img: ORIGINAL_FLOURS_IMAGE,
+            },
+            {
+              title: 'Independence Edible Oils',
+              subtitle: 'Kachi Ghani Mustard · Soyabean · Sunflower · Groundnut',
+              catId: 'edible-oils',
+              img: ORIGINAL_EDIBLE_OILS_IMAGE,
+            },
+            {
+              title: 'Independence Basmati & Regional Rice',
+              subtitle: 'Biryani Special · Super · Tibar · Dubar · Sona Masuri',
+              catId: 'grocery-staples',
+              img: ORIGINAL_RICE_IMAGE,
+            },
+            {
+              title: 'Independence Pulses, Sugar & Salt',
+              subtitle: 'Unpolished Pulses · Crystal Sugar · Free Flow Iodised Salt',
+              catId: 'packaged-food',
+              img: ORIGINAL_PULSES_SUGAR_SALT_IMAGE,
+            },
+            {
+              title: 'Independence Staples & Spices Lineup',
+              subtitle: 'Atta | Oil | Rice | Dal | Spices | Sugar',
+              catId: 'spices-masala',
+              img: ORIGINAL_BRAND_SHOWCASE_IMAGE,
+            },
+            {
+              title: 'Water, Beverages & Snacks Portfolio',
+              subtitle: 'Independence Water · Campa Beverages · Packaged Snacks',
+              catId: 'tea-beverages',
+              img: ORIGINAL_PORTFOLIO_IMAGE,
+            },
+            {
+              title: 'Independence Dairy Products',
+              subtitle: 'Original product photograph requested',
+              catId: 'dairy-products',
+              img: '',
+            },
+            {
+              title: 'Ready-to-Eat Products',
+              subtitle: 'Original product photograph requested',
+              catId: 'ready-to-eat',
+              img: '',
+            },
+          ].map((item) => (
+            <button
+              key={item.title}
+              type="button"
+              onClick={() => onNavigate('/products', { productCategory: item.catId })}
+              className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm flex flex-col justify-between text-left hover:border-[#0F2D6B] transition-colors"
+            >
+              <div className="h-72 w-full bg-white border-b border-slate-100 p-3 flex items-center justify-center">
+                {item.img ? (
+                  <img
+                    src={item.img}
+                    alt={item.title}
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    className="max-w-full max-h-full w-auto h-auto object-contain"
+                  />
+                ) : (
+                  <div className="w-full h-full rounded-lg border-2 border-dashed border-slate-200 bg-slate-50 flex flex-col items-center justify-center text-center p-4">
+                    <Package className="w-8 h-8 text-slate-400 mb-2" />
+                    <p className="text-xs font-bold text-slate-700">
+                      Original Product Image Unavailable
+                    </p>
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      Please upload the original product photograph for this category.
+                    </p>
+                  </div>
+                )}
+              </div>
+              <div className="p-4">
+                <h3 className="font-display text-sm font-bold text-[#0F2D6B]">{item.title}</h3>
+                <p className="text-xs text-slate-600 mt-1">{item.subtitle}</p>
+              </div>
+            </button>
+          ))}
         </div>
       </section>
 

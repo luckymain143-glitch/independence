@@ -1,22 +1,36 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Package, Search, X } from 'lucide-react';
+import { resolveAuthenticProductImage } from '../data/seedData';
 import type { Product, ProductCategory } from '../types';
-import type { AppRoute } from './Header';
+import type { AppRoute, NavigateOptions } from './Header';
 
 interface ProductsViewProps {
   categories: ProductCategory[];
   products: Product[];
-  onNavigate: (route: AppRoute) => void;
+  initialCategory?: string;
+  onNavigate: (route: AppRoute, options?: NavigateOptions) => void;
 }
 
 export const ProductsView: React.FC<ProductsViewProps> = ({
   categories,
   products,
+  initialCategory = 'all',
   onNavigate,
 }) => {
-  const [activeCat, setActiveCat] = useState<string>('all');
+  const [activeCat, setActiveCat] = useState<string>(initialCategory || 'all');
   const [search, setSearch] = useState('');
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+
+  useEffect(() => {
+    if (
+      initialCategory &&
+      (initialCategory === 'all' || categories.some((c) => c.id === initialCategory))
+    ) {
+      setActiveCat(initialCategory);
+    } else {
+      setActiveCat('all');
+    }
+  }, [initialCategory, categories]);
 
   const hasSampleProducts = products.some((p) => p.isSample);
 
@@ -34,6 +48,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     });
   }, [products, activeCat, search]);
 
+  const selectedProductImage = selectedProduct
+    ? resolveAuthenticProductImage(selectedProduct.imageUrl)
+    : '';
+
   return (
     <div className="bg-slate-50 min-h-[75vh]">
       <div className="bg-white border-b border-slate-200 py-10">
@@ -46,8 +64,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               Our FMCG Products
             </h1>
             <p className="text-sm text-slate-600 max-w-2xl">
-              Explore our 9 core food and beverage product categories engineered for retail velocity
-              and Pan-India channel distribution.
+              Explore our authentic Independence product range presented with original, unmodified
+              product packaging photography for retail and Pan-India channel distribution.
             </p>
           </div>
 
@@ -67,9 +85,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       <div className="max-w-[1360px] mx-auto px-4 sm:px-6 py-10 space-y-8">
         {hasSampleProducts && (
           <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-xs text-amber-900">
-            <strong>Configurable Sample Catalogue Notice:</strong> Representative sample SKUs are
-            currently shown for catalogue demonstration. Authorized administrators can add, edit,
-            publish, or remove official SKUs anytime from the Admin Dashboard.
+            <strong>Configurable Catalogue Notice:</strong> Representative entries are shown.
+            Authorized administrators can manage SKUs and original product images anytime from the
+            Admin Dashboard.
           </div>
         )}
 
@@ -125,63 +143,72 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filtered.map((prod) => (
-              <div
-                key={prod.id}
-                className="bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col justify-between"
-              >
-                <div>
-                  <div className="aspect-[4/3] bg-slate-100 overflow-hidden">
-                    {prod.imageUrl ? (
-                      <img
-                        src={prod.imageUrl}
-                        alt={prod.name}
-                        loading="lazy"
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-slate-400">
-                        <Package className="w-10 h-10" />
-                      </div>
-                    )}
-                  </div>
-                  <div className="p-5">
-                    <div className="flex items-center gap-2 text-xs text-slate-500 mb-1.5">
-                      <span>{prod.categoryName}</span>
-                      {prod.packSizes && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-mono-tabular">{prod.packSizes}</span>
-                        </>
+            {filtered.map((prod) => {
+              const imgSrc = resolveAuthenticProductImage(prod.imageUrl);
+              return (
+                <div
+                  key={prod.id}
+                  className="bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col justify-between"
+                >
+                  <div>
+                    <div className="h-80 bg-white border-b border-slate-100 p-4 flex items-center justify-center">
+                      {imgSrc ? (
+                        <img
+                          src={imgSrc}
+                          alt={prod.name}
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                          className="max-w-full max-h-full w-auto h-auto object-contain"
+                        />
+                      ) : (
+                        <div className="w-full h-full rounded-lg border-2 border-dashed border-slate-200 bg-slate-50 flex flex-col items-center justify-center text-center p-6">
+                          <Package className="w-10 h-10 text-slate-400 mb-2" />
+                          <p className="text-xs font-bold text-slate-700">
+                            Original Product Image Unavailable
+                          </p>
+                          <p className="text-xs text-slate-500 mt-1 max-w-[220px]">
+                            Please provide the original photograph for {prod.categoryName}.
+                          </p>
+                        </div>
                       )}
                     </div>
-                    <h3 className="font-display text-lg font-bold text-[#0F2447] mb-2">
-                      {prod.name}
-                    </h3>
-                    <p className="text-sm text-slate-600 leading-relaxed mb-4">
-                      {prod.description}
-                    </p>
+                    <div className="p-5">
+                      <div className="flex items-center gap-2 text-xs text-slate-500 mb-1.5">
+                        <span>{prod.categoryName}</span>
+                        {prod.packSizes && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-mono-tabular">{prod.packSizes}</span>
+                          </>
+                        )}
+                      </div>
+                      <h3 className="font-display text-lg font-bold text-[#0F2447] mb-2">
+                        {prod.name}
+                      </h3>
+                      <p className="text-sm text-slate-600 leading-relaxed mb-4">
+                        {prod.description}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="px-5 pb-5 flex items-center justify-between gap-3 border-t border-slate-100 pt-3">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedProduct(prod)}
+                      className="text-xs font-semibold text-[#0F2447] hover:text-[#EA580C]"
+                    >
+                      Product Specifications
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('/opportunities/distributorship')}
+                      className="text-xs font-semibold text-[#15803D] hover:underline"
+                    >
+                      Become a Distributor →
+                    </button>
                   </div>
                 </div>
-                <div className="px-5 pb-5 flex items-center justify-between gap-3 border-t border-slate-100 pt-3">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedProduct(prod)}
-                    className="text-xs font-semibold text-[#0F2447] hover:text-[#EA580C]"
-                  >
-                    Product Specifications
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('/opportunities/distributorship')}
-                    className="text-xs font-semibold text-[#15803D] hover:underline"
-                  >
-                    Become a Distributor →
-                  </button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -193,7 +220,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           role="dialog"
           aria-modal="true"
         >
-          <div className="bg-white rounded-xl border border-slate-200 max-w-xl w-full overflow-hidden">
+          <div className="bg-white rounded-xl border border-slate-200 max-w-2xl w-full overflow-hidden max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
               <h3 className="font-display text-lg font-bold text-[#0F2447]">
                 {selectedProduct.name}
@@ -208,14 +235,24 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               </button>
             </div>
             <div className="p-6 space-y-4">
-              {selectedProduct.imageUrl && (
-                <div className="aspect-[16/9] rounded-lg overflow-hidden bg-slate-100">
+              {selectedProductImage ? (
+                <div className="bg-white border border-slate-200 rounded-lg p-3 flex items-center justify-center max-h-[440px]">
                   <img
-                    src={selectedProduct.imageUrl}
+                    src={selectedProductImage}
                     alt={selectedProduct.name}
                     referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
+                    className="max-h-[400px] w-auto max-w-full object-contain"
                   />
+                </div>
+              ) : (
+                <div className="h-56 rounded-lg border-2 border-dashed border-slate-200 bg-slate-50 flex flex-col items-center justify-center text-center p-6">
+                  <Package className="w-10 h-10 text-slate-400 mb-2" />
+                  <p className="text-xs font-bold text-slate-700">
+                    Original Product Image Unavailable
+                  </p>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Please provide the original product photograph for this SKU.
+                  </p>
                 </div>
               )}
               <div className="flex flex-wrap gap-3 text-xs text-slate-600">

@@ -77,4 +77,3 @@ export async function testConnection(): Promise<void> {
   }
 }
 
-void testConnection();

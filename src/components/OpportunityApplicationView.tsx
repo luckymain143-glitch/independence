@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { CheckCircle2, FileText, Trash2, Upload } from 'lucide-react';
-import { submitPartnerApplication, validateFileMagicBytes } from '../services/firestoreService';
+import { submitPartnerApplicationDb, validateFileMagicBytes } from '../services/databaseService';
 import type {
   InvestmentSetting,
   OpportunityCategory,
@@ -9,7 +9,7 @@ import type {
   WebsiteSettings,
 } from '../types';
 import { OPPORTUNITY_LABELS } from '../types';
-import type { AppRoute } from './Header';
+import type { AppRoute, NavigateOptions } from './Header';
 import { LocationSelector } from './LocationSelector';
 
 interface OpportunityApplicationViewProps {
@@ -17,7 +17,7 @@ interface OpportunityApplicationViewProps {
   investment: InvestmentSetting;
   settings: WebsiteSettings;
   territories: Territory[];
-  onNavigate: (route: AppRoute) => void;
+  onNavigate: (route: AppRoute, options?: NavigateOptions) => void;
 }
 
 const DOC_SLOTS_BY_CATEGORY: Record<OpportunityCategory, string[]> = {
@@ -91,6 +91,7 @@ export const OpportunityApplicationView: React.FC<OpportunityApplicationViewProp
   const [receipt, setReceipt] = useState<{
     applicationRefId: string;
     category: OpportunityCategory;
+    mobile: string;
   } | null>(null);
 
   const setField = (key: string, val: string) => {
@@ -149,6 +150,10 @@ export const OpportunityApplicationView: React.FC<OpportunityApplicationViewProp
     setDocuments((prev) => prev.filter((d) => d.docType !== docType));
   };
 
+  const scrollToFormTop = () => {
+    document.getElementById('application-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitError('');
@@ -156,24 +161,40 @@ export const OpportunityApplicationView: React.FC<OpportunityApplicationViewProp
     const cleanMobile = mobile.replace(/\D/g, '');
     if (cleanMobile.length < 10 || cleanMobile.length > 15) {
       setSubmitError('Please enter a valid 10-digit Indian mobile number.');
+      scrollToFormTop();
       return;
     }
     if (!/^[0-9]{6}$/.test(location.pinCode)) {
       setSubmitError('Please enter a valid 6-digit Indian PIN code.');
+      scrollToFormTop();
+      return;
+    }
+    const cleanPan = (fields.panNumber || '').trim().toUpperCase();
+    if (cleanPan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(cleanPan)) {
+      setSubmitError('Please enter a valid 10-character PAN number (e.g. ABCDE1234F).');
+      scrollToFormTop();
+      return;
+    }
+    const cleanGst = (fields.gstNumber || '').trim().toUpperCase();
+    if (cleanGst && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(cleanGst)) {
+      setSubmitError('Please enter a valid 15-character GSTIN (e.g. 27ABCDE1234F1Z5).');
+      scrollToFormTop();
       return;
     }
     if (Number(spamAnswer) !== spamSeed.a + spamSeed.b) {
       setSubmitError('Anti-spam verification answer is incorrect. Please check the sum.');
+      scrollToFormTop();
       return;
     }
     if (!consentChecked) {
       setSubmitError('Please confirm accuracy of information and privacy policy consent.');
+      scrollToFormTop();
       return;
     }
 
     setSubmitting(true);
     try {
-      const res = await submitPartnerApplication({
+      const res = await submitPartnerApplicationDb({
         category,
         applicantName,
         mobile: cleanMobile,
@@ -187,7 +208,7 @@ export const OpportunityApplicationView: React.FC<OpportunityApplicationViewProp
         businessDetails: fields,
         documents,
       });
-      setReceipt({ applicationRefId: res.applicationRefId, category });
+      setReceipt({ applicationRefId: res.applicationRefId, category, mobile: cleanMobile });
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       setSubmitError(
@@ -195,6 +216,7 @@ export const OpportunityApplicationView: React.FC<OpportunityApplicationViewProp
           ? err.message
           : 'Unable to submit application. Please review all fields and try again.'
       );
+      scrollToFormTop();
     } finally {
       setSubmitting(false);
     }
@@ -222,15 +244,15 @@ export const OpportunityApplicationView: React.FC<OpportunityApplicationViewProp
               </p>
               <p className="text-xs text-slate-600">
                 Save this Reference ID together with your registered mobile number (
-                <span className="font-mono-tabular">{mobile}</span>) to track verification stages
-                online.
+                <span className="font-mono-tabular">{receipt.mobile}</span>) to track verification
+                stages online.
               </p>
             </div>
 
             <div className="flex flex-wrap gap-3">
               <button
                 type="button"
-                onClick={() => onNavigate('/track')}
+                onClick={() => onNavigate('/track', { trackRefId: receipt.applicationRefId })}
                 className="px-5 py-2.5 bg-[#0F2447] text-white text-sm font-semibold rounded-lg hover:bg-[#173566]"
               >
                 Track Application Status
@@ -242,9 +264,12 @@ export const OpportunityApplicationView: React.FC<OpportunityApplicationViewProp
                   setApplicantName('');
                   setMobile('');
                   setEmail('');
+                  setLocation({ state: '', district: '', city: '', pinCode: '' });
+                  setPreferredTerritory('');
                   setFields({});
                   setDocuments([]);
                   setSpamAnswer('');
+                  setConsentChecked(false);
                 }}
                 className="px-5 py-2.5 bg-white border border-slate-300 text-sm font-semibold text-slate-700 rounded-lg hover:bg-slate-50"
               >
@@ -949,9 +974,11 @@ export const OpportunityApplicationView: React.FC<OpportunityApplicationViewProp
                           type="file"
                           accept=".pdf,image/jpeg,image/png,image/webp"
                           className="sr-only"
-                          onChange={(e) =>
-                            handleFileSelect(slot, e.target.files ? e.target.files[0] : null)
-                          }
+                          onChange={(e) => {
+                            const selected = e.target.files ? e.target.files[0] : null;
+                            void handleFileSelect(slot, selected);
+                            e.target.value = '';
+                          }}
                         />
                       </label>
                       {uploaded && (
