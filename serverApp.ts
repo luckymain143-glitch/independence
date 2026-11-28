@@ -1,15 +1,14 @@
 import crypto from 'crypto';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
-import fs from 'fs';
 import helmet from 'helmet';
 import nodemailer from 'nodemailer';
-import path from 'path';
-import { ZodError } from 'zod';
+import { z, ZodError } from 'zod';
 import {
   ApplicationStatusSchema,
   ApplicationSubmitSchema,
   checkSupabaseHealth,
+  createSignedDocumentUploadPg,
   deleteProductPg,
   deleteTerritoryPg,
   downloadPrivateDocumentBytesPg,
@@ -17,14 +16,18 @@ import {
   getAdminOverviewPg,
   getApplicationDocumentsPg,
   getPublicBootstrapPg,
+  getSupabaseAdminClient,
+  getSupabaseConfigStatus,
   logNotificationPg,
   lookupTrackingRecordPg,
+  OpportunityCategorySchema,
   resolveActiveAdminRolePg,
   seedDefaultCatalogPg,
   submitEnquiryPg,
   submitPartnerApplicationPg,
   updateApplicationWorkflowPg,
   updateEnquiryStatusPg,
+  uploadAdminApplicationDocumentPg,
   upsertAdminUserPg,
   upsertInvestmentSettingPg,
   upsertProductPg,
@@ -33,7 +36,6 @@ import {
   verifyApplicationDocumentPg,
 } from './server/supabaseService.ts';
 
-const DEFAULT_BOOTSTRAPPED_ADMIN = 'luckymain143@gmail.com';
 const OTP_TTL_MS = 5 * 60 * 1000;
 const MAX_OTP_ENTRIES = 5000;
 
@@ -58,26 +60,25 @@ function pruneOtpStore(): void {
   }
 }
 
-function getFirebaseWebApiKey(): string {
-  if (process.env.FIREBASE_WEB_API_KEY) return process.env.FIREBASE_WEB_API_KEY;
-  try {
-    const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-    if (fs.existsSync(cfgPath)) {
-      const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as { apiKey?: string };
-      return parsed.apiKey || '';
-    }
-  } catch {
-    // Fallback handled gracefully
-  }
-  return '';
-}
+
+
+const EPHEMERAL_FALLBACK_CHALLENGE_SECRET = crypto.randomBytes(32).toString('hex');
 
 function getChallengeSecret(): string {
-  return (
-    process.env.OTP_CHALLENGE_SECRET ||
-    process.env.VERCEL_PROJECT_PRODUCTION_URL ||
-    'independence-fmcg-pan-india-portal'
-  );
+  const explicit = (process.env.OTP_CHALLENGE_SECRET || '').trim();
+  if (explicit) return explicit;
+  const serverKey = (
+    process.env.SUPABASE_SECRET_KEY ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    ''
+  ).trim();
+  if (serverKey) {
+    return crypto
+      .createHmac('sha256', serverKey)
+      .update('independence-fmcg-tracking-proof-v1')
+      .digest('hex');
+  }
+  return EPHEMERAL_FALLBACK_CHALLENGE_SECRET;
 }
 
 function computeChallengeToken(cleanRef: string, cleanMobile: string): string {
@@ -118,95 +119,128 @@ function constantTimeEqual(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
-type AdminRole = 'super_admin' | 'operations_admin' | 'territory_manager' | 'reviewer';
-const ALL_ADMIN_ROLES: AdminRole[] = [
-  'super_admin',
-  'operations_admin',
-  'territory_manager',
-  'reviewer',
-];
+import type { AdminPermission, AdminRole } from './src/types/index.ts';
 
-async function verifyFirebaseAdminBearer(authHeader: string | undefined): Promise<{
+async function verifySupabaseAdminBearer(authHeader: string | undefined): Promise<{
   ok: boolean;
   email?: string;
+  authUserId?: string;
+  adminId?: string;
   role?: AdminRole;
+  permissions?: AdminPermission[];
+  displayName?: string;
   reason?: string;
 }> {
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     return { ok: false, reason: 'Missing Authorization Bearer token.' };
   }
-  const idToken = authHeader.slice(7).trim();
-  const apiKey = getFirebaseWebApiKey();
-  if (!idToken || !apiKey) {
-    return { ok: false, reason: 'Firebase Auth verification key unavailable.' };
+  const accessToken = authHeader.slice(7).trim();
+  if (!accessToken || accessToken.length < 20) {
+    return { ok: false, reason: 'Invalid Supabase session token.' };
+  }
+  if (!getSupabaseConfigStatus().configured) {
+    return {
+      ok: false,
+      reason:
+        'Supabase server authentication is unavailable. Configure SUPABASE_URL and SUPABASE_SECRET_KEY.',
+    };
   }
   try {
-    const res = await fetch(
-      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ idToken }),
-      }
-    );
-    if (!res.ok) {
-      return { ok: false, reason: 'Invalid or expired Firebase ID token.' };
+    const sb = getSupabaseAdminClient();
+    const { data, error } = await sb.auth.getUser(accessToken);
+    if (error || !data?.user) {
+      return { ok: false, reason: 'Invalid or expired Supabase Auth session.' };
     }
-    const data = (await res.json()) as {
-      users?: Array<{
-        localId?: string;
-        email?: string;
-        emailVerified?: boolean;
-        disabled?: boolean;
-      }>;
-    };
-    const user = data.users?.[0];
-    if (!user || user.disabled || !user.emailVerified || !user.email) {
-      return { ok: false, reason: 'Active, email-verified Firebase account is required.' };
+    const user = data.user;
+    const email = (user.email || '').trim().toLowerCase();
+    const bannedUntil = (user as { banned_until?: string | null }).banned_until;
+    const isBanned = Boolean(bannedUntil && new Date(bannedUntil).getTime() > Date.now());
+    const isAnonymous = Boolean((user as { is_anonymous?: boolean }).is_anonymous);
+    if (!email || !user.email_confirmed_at || isBanned || isAnonymous) {
+      return { ok: false, reason: 'Active, email-verified non-anonymous Supabase account is required.' };
     }
-    const emailLower = user.email.toLowerCase();
-    if (emailLower === DEFAULT_BOOTSTRAPPED_ADMIN) {
-      return { ok: true, email: user.email, role: 'super_admin' };
-    }
-    const extraEnvAdmins = new Set<string>(
-      (process.env.EXTRA_ADMIN_EMAILS || '')
-        .split(',')
-        .map((e) => e.trim().toLowerCase())
-        .filter(Boolean)
-    );
-    if (extraEnvAdmins.has(emailLower)) {
-      return { ok: true, email: user.email, role: 'operations_admin' };
-    }
-    const dbRole = await resolveActiveAdminRolePg(emailLower, user.localId);
-    if (!dbRole.active || !dbRole.role) {
+
+    const dbRole = await resolveActiveAdminRolePg(email, user.id);
+    if (!dbRole.active || !dbRole.role || !dbRole.adminId) {
       return { ok: false, reason: 'Account is not authorized as an active administrator.' };
     }
-    return { ok: true, email: user.email, role: dbRole.role };
+    return {
+      ok: true,
+      email: user.email || email,
+      authUserId: user.id,
+      adminId: dbRole.adminId,
+      role: dbRole.role,
+      permissions: dbRole.permissions || [],
+      displayName: dbRole.displayName,
+    };
   } catch {
-    return { ok: false, reason: 'Token lookup verification failed.' };
+    return { ok: false, reason: 'Supabase session verification failed.' };
   }
 }
 
-function requireAdminRole(allowedRoles: AdminRole[]) {
+function attachAdminLocals(
+  res: Response,
+  check: Awaited<ReturnType<typeof verifySupabaseAdminBearer>>
+): void {
+  res.locals.adminEmail = check.email;
+  res.locals.adminRole = check.role;
+  res.locals.adminId = check.adminId;
+  res.locals.adminPermissions = check.permissions || [];
+  res.locals.adminAuthUserId = check.authUserId;
+  res.locals.adminDisplayName = check.displayName;
+}
+
+function isVerifiedBootstrapSuperAdmin(check: { role?: AdminRole; adminId?: string }): boolean {
+  return check.role === 'super_admin' && check.adminId === 'admin_bootstrap_super';
+}
+
+async function requireAdmin(req: Request, res: Response, next: NextFunction): Promise<void> {
+  const check = await verifySupabaseAdminBearer(req.headers.authorization);
+  if (!check.ok || !check.email || !check.role || !check.adminId) {
+    res.status(403).json({ error: check.reason || 'Administrator authorization required.' });
+    return;
+  }
+  attachAdminLocals(res, check);
+  next();
+}
+
+async function requireSuperAdmin(req: Request, res: Response, next: NextFunction): Promise<void> {
+  const check = await verifySupabaseAdminBearer(req.headers.authorization);
+  if (!check.ok || !check.email || !check.role || !check.adminId) {
+    res.status(403).json({ error: check.reason || 'Administrator authorization required.' });
+    return;
+  }
+  if (!isVerifiedBootstrapSuperAdmin(check)) {
+    res.status(403).json({
+      error: 'Restricted: Only Bootstrap Super Admin can perform this administrative operation.',
+    });
+    return;
+  }
+  attachAdminLocals(res, check);
+  next();
+}
+
+function requireAdminPermission(requiredPerms: AdminPermission[]) {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    const check = await verifyFirebaseAdminBearer(req.headers.authorization);
-    if (!check.ok || !check.email || !check.role) {
+    const check = await verifySupabaseAdminBearer(req.headers.authorization);
+    if (!check.ok || !check.email || !check.role || !check.adminId) {
       res.status(403).json({ error: check.reason || 'Administrator authorization required.' });
       return;
     }
-    if (!allowedRoles.includes(check.role)) {
-      res.status(403).json({
-        error: `Insufficient role permissions (${check.role}).`,
-      });
-      return;
+    if (!isVerifiedBootstrapSuperAdmin(check)) {
+      const granted = new Set(check.permissions || []);
+      const missing = requiredPerms.filter((p) => !granted.has(p));
+      if (missing.length > 0) {
+        res.status(403).json({
+          error: `Permission denied (${check.role}). Super Admin must grant: ${missing.join(', ')}.`,
+        });
+        return;
+      }
     }
-    res.locals.adminEmail = check.email;
-    res.locals.adminRole = check.role;
+    attachAdminLocals(res, check);
     next();
   };
 }
-
-const requireAdmin = requireAdminRole(ALL_ADMIN_ROLES);
 
 function sendDbError(res: Response, err: unknown): Response {
   if (err instanceof ZodError) {
@@ -227,6 +261,14 @@ function sendDbError(res: Response, err: unknown): Response {
       code: 'DUPLICATE_APPLICATION',
       error: msg.replace('DUPLICATE_APPLICATION:', '').trim(),
     });
+  }
+  if (msg.includes('DOCUMENT_NOT_FOUND:') || msg.includes('ENQUIRY_NOT_FOUND:')) {
+    return res.status(404).json({
+      error: msg.replace(/^(DOCUMENT_NOT_FOUND|ENQUIRY_NOT_FOUND):\s*/, '').trim(),
+    });
+  }
+  if (msg.startsWith('Invalid ') && msg.endsWith(' identifier.')) {
+    return res.status(400).json({ error: msg });
   }
   if (msg.includes('relation') || msg.includes('schema cache')) {
     return res.status(503).json({
@@ -424,6 +466,7 @@ export function createApiApp(): express.Express {
       ok: true,
       service: 'independence-fmcg-api',
       primaryDatabase: 'supabase-postgresql',
+      authProvider: 'supabase-auth',
       database: db,
       timestamp: new Date().toISOString(),
     });
@@ -470,6 +513,15 @@ export function createApiApp(): express.Express {
     }
   });
 
+  app.post('/api/db/applications/upload-url', sensitiveLimiter, async (req, res) => {
+    try {
+      const signed = await createSignedDocumentUploadPg(req.body);
+      return res.json(signed);
+    } catch (err) {
+      return sendDbError(res, err);
+    }
+  });
+
   app.post('/api/db/applications', sensitiveLimiter, async (req, res) => {
     try {
       const result = await submitPartnerApplicationPg(req.body);
@@ -481,7 +533,10 @@ export function createApiApp(): express.Express {
         applicantName: req.body?.applicantName,
         category: req.body?.category,
       });
-      return res.status(201).json(result);
+      return res.status(201).json({
+        applicationRefId: result.applicationRefId,
+        applicationId: result.applicationId,
+      });
     } catch (err) {
       return sendDbError(res, err);
     }
@@ -520,60 +575,116 @@ export function createApiApp(): express.Express {
   });
 
   // ---------------------------------------------------------------------------
-  // Primary Supabase PostgreSQL Admin Routes (Firebase Auth Verified)
+  // Primary Supabase PostgreSQL Admin Routes (Supabase Auth Verified)
   // ---------------------------------------------------------------------------
   app.get('/api/db/admin/verify', requireAdmin, async (_req, res) => {
     return res.json({
       authorized: true,
+      isSuperAdmin: isVerifiedBootstrapSuperAdmin({
+        role: res.locals.adminRole,
+        adminId: res.locals.adminId,
+      }),
       email: res.locals.adminEmail,
       role: res.locals.adminRole,
+      permissions: res.locals.adminPermissions,
+      displayName: res.locals.adminDisplayName,
+      authUserId: res.locals.adminAuthUserId,
     });
   });
 
   app.get('/api/db/admin/overview', requireAdmin, async (_req, res) => {
     try {
-      const data = await getAdminOverviewPg();
+      const data = await getAdminOverviewPg(
+        res.locals.adminRole as AdminRole,
+        res.locals.adminPermissions as AdminPermission[],
+        String(res.locals.adminId || '')
+      );
       return res.json(data);
     } catch (err) {
       return sendDbError(res, err);
     }
   });
 
-  app.get('/api/db/admin/applications/:id/documents', requireAdmin, async (req, res) => {
-    try {
-      const docs = await getApplicationDocumentsPg(String(req.params.id || ''));
-      return res.json({ documents: docs });
-    } catch (err) {
-      return sendDbError(res, err);
+  app.get(
+    '/api/db/admin/applications/:id/documents',
+    requireAdminPermission(['view_documents']),
+    async (req, res) => {
+      try {
+        const isSuper = isVerifiedBootstrapSuperAdmin({
+          role: res.locals.adminRole,
+          adminId: res.locals.adminId,
+        });
+        const docs = await getApplicationDocumentsPg(String(req.params.id || ''), isSuper);
+        return res.json({ documents: docs });
+      } catch (err) {
+        return sendDbError(res, err);
+      }
     }
-  });
+  );
 
-  app.get('/api/db/admin/documents/:docId/download', requireAdmin, async (req, res) => {
-    try {
-      const { buffer, mimeType, fileName } = await downloadPrivateDocumentBytesPg(
-        String(req.params.docId || '')
-      );
-      res.setHeader('Content-Type', mimeType);
-      res.setHeader('Cache-Control', 'no-store, private');
-      res.setHeader(
-        'Content-Disposition',
-        `inline; filename="${fileName.replace(/[^a-zA-Z0-9._-]/g, '_')}"`
-      );
-      return res.send(buffer);
-    } catch (err) {
-      return sendDbError(res, err);
+  app.post(
+    '/api/db/admin/applications/:id/documents',
+    requireAdminPermission(['upload_documents']),
+    async (req, res) => {
+      try {
+        const isSuper = isVerifiedBootstrapSuperAdmin({
+          role: res.locals.adminRole,
+          adminId: res.locals.adminId,
+        });
+        const doc = await uploadAdminApplicationDocumentPg({
+          applicationId: String(req.params.id || ''),
+          docType: req.body?.docType,
+          fileName: req.body?.fileName,
+          mimeType: req.body?.mimeType,
+          fileSize: Number(req.body?.fileSize),
+          dataUrl: req.body?.dataUrl,
+          actorEmail: res.locals.adminEmail,
+          isSuperAdmin: isSuper,
+        });
+        return res.status(201).json({ document: doc });
+      } catch (err) {
+        return sendDbError(res, err);
+      }
     }
+  );
+
+  app.get(
+    '/api/db/admin/documents/:docId/download',
+    requireSuperAdmin,
+    async (req, res) => {
+      try {
+        const docId = String(req.params.docId || '').trim();
+        if (!/^[a-zA-Z0-9_-]{4,80}$/.test(docId)) {
+          return res.status(400).json({ error: 'Invalid document identifier.' });
+        }
+        const { buffer, mimeType, fileName } = await downloadPrivateDocumentBytesPg(docId);
+        res.setHeader('Content-Type', mimeType);
+        res.setHeader('Cache-Control', 'no-store, private');
+        res.setHeader(
+          'Content-Disposition',
+          `inline; filename="${fileName.replace(/[^a-zA-Z0-9._-]/g, '_')}"`
+        );
+        return res.send(buffer);
+      } catch (err) {
+        return sendDbError(res, err);
+      }
+    }
+  );
+
+  const VerifyDocSchema = z.object({
+    verified: z.boolean(),
   });
 
   app.patch(
     '/api/db/admin/applications/:id/documents/:docId',
-    requireAdminRole(['super_admin', 'operations_admin', 'reviewer']),
+    requireAdminPermission(['view_documents', 'update_application_workflow']),
     async (req, res) => {
       try {
+        const body = VerifyDocSchema.parse(req.body);
         await verifyApplicationDocumentPg(
           String(req.params.id || ''),
           String(req.params.docId || ''),
-          Boolean(req.body?.verified),
+          body.verified,
           res.locals.adminEmail
         );
         return res.json({ ok: true });
@@ -583,32 +694,43 @@ export function createApiApp(): express.Express {
     }
   );
 
+  const WorkflowUpdateSchema = z.object({
+    newStatus: ApplicationStatusSchema,
+    publicRemarks: z.string().max(2000).optional().default(''),
+    internalRemarks: z.string().max(2000).optional().default(''),
+    pendingDocuments: z.array(z.string().trim().min(1).max(200)).max(25).optional().default([]),
+  });
+
   app.patch(
     '/api/db/admin/applications/:id/workflow',
-    requireAdminRole(['super_admin', 'operations_admin', 'reviewer']),
+    requireAdminPermission(['update_application_workflow']),
     async (req, res) => {
       try {
-        const newStatus = ApplicationStatusSchema.parse(req.body?.newStatus);
-        const updated = await updateApplicationWorkflowPg({
+        const isSuper = isVerifiedBootstrapSuperAdmin({
+          role: res.locals.adminRole,
+          adminId: res.locals.adminId,
+        });
+        const parsed = WorkflowUpdateSchema.parse(req.body);
+        const newStatus = parsed.newStatus;
+        const { application, notificationContext } = await updateApplicationWorkflowPg({
           applicationId: String(req.params.id || ''),
           newStatus,
-          publicRemarks: String(req.body?.publicRemarks || ''),
-          internalRemarks: String(req.body?.internalRemarks || ''),
-          pendingDocuments: Array.isArray(req.body?.pendingDocuments)
-            ? req.body.pendingDocuments.map(String)
-            : [],
+          publicRemarks: parsed.publicRemarks,
+          internalRemarks: isSuper ? parsed.internalRemarks : '',
+          pendingDocuments: parsed.pendingDocuments,
           actorEmail: res.locals.adminEmail,
+          isSuperAdmin: isSuper,
         });
         await dispatchNotificationsInternal({
           eventType: `Status Updated: ${newStatus}`,
-          applicationRefId: updated.applicationRefId,
-          email: updated.email,
-          mobile: updated.mobile,
-          applicantName: updated.applicantName,
-          category: updated.category,
-          remarks: updated.publicRemarks,
+          applicationRefId: notificationContext.applicationRefId,
+          email: notificationContext.email,
+          mobile: notificationContext.mobile,
+          applicantName: notificationContext.applicantName,
+          category: notificationContext.category,
+          remarks: notificationContext.publicRemarks,
         });
-        return res.json({ application: updated });
+        return res.json({ application });
       } catch (err) {
         return sendDbError(res, err);
       }
@@ -617,7 +739,7 @@ export function createApiApp(): express.Express {
 
   app.post(
     '/api/db/admin/products',
-    requireAdminRole(['super_admin', 'operations_admin']),
+    requireSuperAdmin,
     async (req, res) => {
       try {
         await upsertProductPg(req.body, res.locals.adminEmail);
@@ -630,7 +752,7 @@ export function createApiApp(): express.Express {
 
   app.delete(
     '/api/db/admin/products/:id',
-    requireAdminRole(['super_admin', 'operations_admin']),
+    requireSuperAdmin,
     async (req, res) => {
       try {
         await deleteProductPg(String(req.params.id || ''), res.locals.adminEmail);
@@ -643,7 +765,7 @@ export function createApiApp(): express.Express {
 
   app.post(
     '/api/db/admin/territories',
-    requireAdminRole(['super_admin', 'operations_admin', 'territory_manager']),
+    requireSuperAdmin,
     async (req, res) => {
       try {
         await upsertTerritoryPg(req.body, res.locals.adminEmail);
@@ -656,7 +778,7 @@ export function createApiApp(): express.Express {
 
   app.delete(
     '/api/db/admin/territories/:id',
-    requireAdminRole(['super_admin', 'operations_admin', 'territory_manager']),
+    requireSuperAdmin,
     async (req, res) => {
       try {
         await deleteTerritoryPg(String(req.params.id || ''), res.locals.adminEmail);
@@ -669,10 +791,19 @@ export function createApiApp(): express.Express {
 
   app.put(
     '/api/db/admin/investments/:type',
-    requireAdminRole(['super_admin', 'operations_admin']),
+    requireSuperAdmin,
     async (req, res) => {
       try {
-        await upsertInvestmentSettingPg(req.body, res.locals.adminEmail);
+        const paramType = OpportunityCategorySchema.parse(req.params.type);
+        if (req.body?.opportunityType && req.body.opportunityType !== paramType) {
+          return res.status(400).json({
+            error: 'Opportunity type in request body does not match route parameter.',
+          });
+        }
+        await upsertInvestmentSettingPg(
+          { ...(req.body || {}), opportunityType: paramType },
+          res.locals.adminEmail
+        );
         return res.json({ ok: true });
       } catch (err) {
         return sendDbError(res, err);
@@ -682,7 +813,7 @@ export function createApiApp(): express.Express {
 
   app.put(
     '/api/db/admin/settings',
-    requireAdminRole(['super_admin', 'operations_admin']),
+    requireSuperAdmin,
     async (req, res) => {
       try {
         await upsertWebsiteSettingsPg(req.body, res.locals.adminEmail);
@@ -695,7 +826,7 @@ export function createApiApp(): express.Express {
 
   app.patch(
     '/api/db/admin/enquiries/:id',
-    requireAdminRole(['super_admin', 'operations_admin', 'reviewer']),
+    requireAdminPermission(['update_enquiries']),
     async (req, res) => {
       try {
         await updateEnquiryStatusPg(
@@ -712,11 +843,12 @@ export function createApiApp(): express.Express {
 
   app.post(
     '/api/db/admin/admins',
-    requireAdminRole(['super_admin']),
+    requireSuperAdmin,
     async (req, res) => {
       try {
-        await upsertAdminUserPg(req.body, res.locals.adminEmail);
-        return res.json({ ok: true });
+        const origin = req.get('origin') || process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
+        const result = await upsertAdminUserPg(req.body, res.locals.adminEmail, `${origin}/admin`);
+        return res.json({ ok: true, ...result });
       } catch (err) {
         return sendDbError(res, err);
       }
@@ -725,7 +857,7 @@ export function createApiApp(): express.Express {
 
   app.post(
     '/api/db/admin/seed',
-    requireAdminRole(['super_admin']),
+    requireSuperAdmin,
     async (_req, res) => {
       try {
         await seedDefaultCatalogPg(res.locals.adminEmail);
@@ -739,38 +871,33 @@ export function createApiApp(): express.Express {
   // ---------------------------------------------------------------------------
   // Notification Dispatch & OTP Verification Endpoints
   // ---------------------------------------------------------------------------
-  app.post('/api/notifications/dispatch', sensitiveLimiter, async (req, res) => {
-    const { eventType, applicationRefId, email, mobile, applicantName, category, remarks } =
-      req.body || {};
+  app.post(
+    '/api/notifications/dispatch',
+    sensitiveLimiter,
+    requireSuperAdmin,
+    async (req, res) => {
+      const { eventType, applicationRefId, email, mobile, applicantName, category, remarks } =
+        req.body || {};
 
-    const cleanRef = String(applicationRefId || '').trim().toUpperCase();
-    const cleanEvent = String(eventType || '').trim();
+      const cleanRef = String(applicationRefId || '').trim().toUpperCase();
+      const cleanEvent = String(eventType || '').trim();
 
-    if (!cleanEvent || !/^IND-(DLR|CFA|SSK|DST)-[0-9]{4}-[0-9]{6}$/.test(cleanRef)) {
-      return res.status(400).json({ error: 'Valid eventType and applicationRefId are required.' });
-    }
-
-    const isInitialSubmission = cleanEvent === 'Application Submitted';
-    if (!isInitialSubmission) {
-      const authCheck = await verifyFirebaseAdminBearer(req.headers.authorization);
-      if (!authCheck.ok) {
-        return res.status(403).json({
-          error: authCheck.reason || 'Admin authorization is required for status notifications.',
-        });
+      if (!cleanEvent || !/^IND-(DLR|CFA|SSK|DST)-[0-9]{4}-[0-9]{6}$/.test(cleanRef)) {
+        return res.status(400).json({ error: 'Valid eventType and applicationRefId are required.' });
       }
-    }
 
-    const results = await dispatchNotificationsInternal({
-      eventType: cleanEvent,
-      applicationRefId: cleanRef,
-      email,
-      mobile,
-      applicantName,
-      category,
-      remarks: isInitialSubmission ? '' : remarks,
-    });
-    return res.json({ results });
-  });
+      const results = await dispatchNotificationsInternal({
+        eventType: cleanEvent,
+        applicationRefId: cleanRef,
+        email,
+        mobile,
+        applicantName,
+        category,
+        remarks,
+      });
+      return res.json({ results });
+    }
+  );
 
   app.post('/api/tracking/otp/request', sensitiveLimiter, async (req, res) => {
     const { applicationRefId, mobile } = req.body || {};

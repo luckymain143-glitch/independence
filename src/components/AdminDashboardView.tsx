@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { signInWithPopup, signOut, type User } from 'firebase/auth';
+import type { User } from '@supabase/supabase-js';
 import {
   CheckCircle2,
   Download,
@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Shield,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import { INDIA_LOCATIONS } from '../data/indiaLocations';
 import {
@@ -19,7 +20,7 @@ import {
   ORIGINAL_PULSES_SUGAR_SALT_IMAGE,
   ORIGINAL_RICE_IMAGE,
 } from '../data/seedData';
-import { auth, googleAuthProvider } from '../lib/firebase';
+import { getSupabasePublicConfig } from '../lib/supabase';
 import {
   deleteProductDb,
   deleteTerritoryDb,
@@ -28,21 +29,29 @@ import {
   fetchIntegrationStatus,
   fetchPrivateDocumentBlobUrlDb,
   fetchSupabaseHealth,
+  requestAdminPasswordReset,
   saveAdminUserDb,
   saveInvestmentSettingDb,
   saveProductDb,
   saveTerritoryDb,
   saveWebsiteSettingsDb,
   seedDefaultCatalogDb,
+  signInAdminWithPassword,
+  signOutAdmin,
+  updateAdminPassword,
   updateApplicationWorkflowDb,
   updateEnquiryStatusDb,
-  verifyAdminAccessDb,
+  uploadAdminApplicationDocumentDb,
+  validateFileMagicBytes,
+  verifyAdminAccessDetailedDb,
   verifyApplicationDocumentDb,
   type SupabaseHealthStatus,
 } from '../services/databaseService';
 import {
   APPLICATION_WORKFLOW_STEPS,
+  DELEGATABLE_ADMIN_PERMISSIONS,
   OPPORTUNITY_LABELS,
+  type AdminPermission,
   type AdminUserRecord,
   type ApplicationDocumentRecord,
   type ApplicationRecord,
@@ -71,6 +80,8 @@ type AdminTab =
 
 interface AdminDashboardViewProps {
   user: User | null;
+  isPasswordRecovery?: boolean;
+  onClearPasswordRecovery?: () => void;
   settings: WebsiteSettings;
   categories: ProductCategory[];
   products: Product[];
@@ -81,6 +92,8 @@ interface AdminDashboardViewProps {
 
 export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   user,
+  isPasswordRecovery = false,
+  onClearPasswordRecovery,
   settings,
   categories,
   products,
@@ -89,15 +102,30 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   onRefreshPublicData,
 }) => {
   const [isAuthorized, setIsAuthorized] = useState<boolean | null>(null);
+  const [isSuperAdminVerified, setIsSuperAdminVerified] = useState(false);
+  const [adminRole, setAdminRole] = useState<AdminUserRecord['role'] | null>(null);
+  const [adminPermissions, setAdminPermissions] = useState<AdminPermission[]>([]);
+  const [adminDisplayName, setAdminDisplayName] = useState('');
   const [authError, setAuthError] = useState('');
+  const [authSuccess, setAuthSuccess] = useState('');
+  const [authMode, setAuthMode] = useState<'login' | 'reset'>('login');
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [newRecoveryPassword, setNewRecoveryPassword] = useState('');
+  const [confirmRecoveryPassword, setConfirmRecoveryPassword] = useState('');
+  const [authSubmitting, setAuthSubmitting] = useState(false);
+
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [loadingData, setLoadingData] = useState(false);
   const [statusBanner, setStatusBanner] = useState('');
   const [errorBanner, setErrorBanner] = useState('');
+  const [adminDocType, setAdminDocType] = useState('Verification Supporting Document');
+  const [uploadingAdminDoc, setUploadingAdminDoc] = useState(false);
 
   // Admin datasets
   const [applications, setApplications] = useState<ApplicationRecord[]>([]);
   const [allProducts, setAllProducts] = useState<Product[]>(products);
+  const [adminTerritories, setAdminTerritories] = useState<Territory[]>(territories);
   const [enquiries, setEnquiries] = useState<EnquiryRecord[]>([]);
   const [adminUsers, setAdminUsers] = useState<AdminUserRecord[]>([]);
   const [notificationLogs, setNotificationLogs] = useState<NotificationLogRecord[]>([]);
@@ -159,10 +187,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [newAdmin, setNewAdmin] = useState<AdminUserRecord>({
     id: '',
     uid: '',
+    authUserId: null,
     email: '',
     displayName: '',
     role: 'operations_admin',
     active: true,
+    permissions: [],
+    inviteViaEmail: true,
   });
 
   useEffect(() => {
@@ -199,6 +230,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       setNotificationLogs(overview.notifications);
       setAuditLogs(overview.auditLogs);
       setAllProducts(overview.products.length > 0 ? overview.products : products);
+      setAdminTerritories(overview.territories);
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Error loading Supabase admin data.');
     } finally {
@@ -206,18 +238,57 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     }
   }, [products]);
 
+  const verifyAndLoadAdmin = useCallback(async () => {
+    const check = await verifyAdminAccessDetailedDb();
+    setIsAuthorized(check.authorized);
+    setIsSuperAdminVerified(Boolean(check.isSuperAdmin));
+    setAdminRole(check.role || null);
+    setAdminPermissions(check.permissions || []);
+    setAdminDisplayName(check.displayName || '');
+    if (check.authorized) {
+      void loadAdminDatasets();
+    } else if (check.reason) {
+      setAuthError(check.reason);
+    }
+  }, [loadAdminDatasets]);
+
   useEffect(() => {
     let active = true;
     const verify = async () => {
       if (!user) {
-        if (active) setIsAuthorized(false);
+        if (active) {
+          setIsAuthorized(false);
+          setIsSuperAdminVerified(false);
+          setAdminRole(null);
+          setAdminPermissions([]);
+          setAdminDisplayName('');
+          setApplications([]);
+          setAdminTerritories([]);
+          setEnquiries([]);
+          setAdminUsers([]);
+          setNotificationLogs([]);
+          setAuditLogs([]);
+          setSelectedApp(null);
+          setSelectedAppDocs([]);
+          setPreviewDoc(null);
+        }
         return;
       }
-      const ok = await verifyAdminAccessDb();
+      if (isPasswordRecovery) {
+        return;
+      }
+      const check = await verifyAdminAccessDetailedDb();
       if (active) {
-        setIsAuthorized(ok);
-        if (ok) {
+        setIsAuthorized(check.authorized);
+        setIsSuperAdminVerified(Boolean(check.isSuperAdmin));
+        setAdminRole(check.role || null);
+        setAdminPermissions(check.permissions || []);
+        setAdminDisplayName(check.displayName || '');
+        if (check.authorized) {
+          setAuthError('');
           void loadAdminDatasets();
+        } else if (check.reason) {
+          setAuthError(check.reason);
         }
       }
     };
@@ -225,16 +296,81 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     return () => {
       active = false;
     };
-  }, [user, loadAdminDatasets]);
+  }, [user, isPasswordRecovery, loadAdminDatasets]);
 
-  const handleGoogleSignIn = async () => {
+  const handlePasswordSignIn = async (e: React.FormEvent) => {
+    e.preventDefault();
     setAuthError('');
+    setAuthSuccess('');
+    setAuthSubmitting(true);
     try {
-      await signInWithPopup(auth, googleAuthProvider);
+      const check = await signInAdminWithPassword(authEmail, authPassword);
+      setIsAuthorized(check.authorized);
+      setIsSuperAdminVerified(Boolean(check.isSuperAdmin));
+      setAdminRole(check.role || null);
+      setAdminPermissions(check.permissions || []);
+      setAdminDisplayName(check.displayName || '');
+      setAuthPassword('');
+      await loadAdminDatasets();
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Google Sign-In failed.');
+      setAuthError(err instanceof Error ? err.message : 'Administrator sign-in failed.');
+    } finally {
+      setAuthSubmitting(false);
     }
   };
+
+  const handlePasswordResetRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthSuccess('');
+    setAuthSubmitting(true);
+    try {
+      await requestAdminPasswordReset(authEmail);
+      setAuthSuccess(
+        'If this administrator email exists in Supabase Auth, a secure password reset link has been sent.'
+      );
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Unable to send password reset email.');
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
+
+  const handleUpdateRecoveryPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthSuccess('');
+    if (newRecoveryPassword !== confirmRecoveryPassword) {
+      setAuthError('Passwords do not match.');
+      return;
+    }
+    setAuthSubmitting(true);
+    try {
+      await updateAdminPassword(newRecoveryPassword);
+      setNewRecoveryPassword('');
+      setConfirmRecoveryPassword('');
+      onClearPasswordRecovery?.();
+      await verifyAndLoadAdmin();
+      setStatusBanner('Administrator password updated via Supabase Auth.');
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Unable to update password.');
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
+
+  const isSuperAdmin = isSuperAdminVerified && adminRole === 'super_admin';
+  const hasPerm = (perm: AdminPermission): boolean =>
+    isSuperAdmin || adminPermissions.includes(perm);
+
+  const canViewApplications = hasPerm('view_applications');
+  const canViewDocuments = hasPerm('view_documents');
+  const canUploadDocuments = hasPerm('upload_documents');
+  const canUpdateWorkflow = hasPerm('update_application_workflow');
+  const canViewEnquiries = hasPerm('view_enquiries');
+  const canUpdateEnquiries = hasPerm('update_enquiries');
+  const canViewNotifications = hasPerm('view_notifications');
+  const canViewTerritories = hasPerm('view_territories');
 
   const handleOpenApplication = async (app: ApplicationRecord) => {
     if (previewDoc) {
@@ -246,6 +382,10 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     setWfPublicRemark(app.publicRemarks || '');
     setWfInternalRemark(app.internalRemarks || '');
     setWfPendingDocs((app.pendingDocuments || []).join(', '));
+    if (!canViewDocuments) {
+      setSelectedAppDocs([]);
+      return;
+    }
     try {
       const docs = await fetchApplicationDocumentsDb(app.id);
       setSelectedAppDocs(docs);
@@ -294,7 +434,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         applicationId: selectedApp.id,
         newStatus: nextStatus,
         publicRemarks: wfPublicRemark,
-        internalRemarks: wfInternalRemark,
+        internalRemarks: isSuperAdmin ? wfInternalRemark : '',
         pendingDocuments: pendingList,
       });
       setWfStatus(updated.status);
@@ -309,32 +449,58 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   };
 
   const handleExportCsv = () => {
-    const headers = [
-      'ReferenceID',
-      'Category',
-      'ApplicantName',
-      'Mobile',
-      'Email',
-      'State',
-      'District',
-      'City',
-      'PINCode',
-      'Territory',
-      'Status',
-    ];
-    const rows = filteredApps.map((a) => [
-      a.applicationRefId,
-      OPPORTUNITY_LABELS[a.category],
-      a.applicantName,
-      a.mobile,
-      a.email,
-      a.state,
-      a.district,
-      a.city,
-      a.pinCode,
-      a.preferredTerritory,
-      a.status,
-    ]);
+    const headers = isSuperAdmin
+      ? [
+          'ReferenceID',
+          'Category',
+          'ApplicantName',
+          'Mobile',
+          'Email',
+          'State',
+          'District',
+          'City',
+          'PINCode',
+          'Territory',
+          'Status',
+        ]
+      : [
+          'ReferenceID',
+          'Category',
+          'State',
+          'District',
+          'City',
+          'PINCode',
+          'Territory',
+          'DocumentCount',
+          'Status',
+        ];
+    const rows = filteredApps.map((a) =>
+      isSuperAdmin
+        ? [
+            a.applicationRefId,
+            OPPORTUNITY_LABELS[a.category],
+            a.applicantName,
+            a.mobile,
+            a.email,
+            a.state,
+            a.district,
+            a.city,
+            a.pinCode,
+            a.preferredTerritory,
+            a.status,
+          ]
+        : [
+            a.applicationRefId,
+            OPPORTUNITY_LABELS[a.category],
+            a.state,
+            a.district,
+            a.city,
+            a.pinCode,
+            a.preferredTerritory,
+            String(a.documentCount),
+            a.status,
+          ]
+    );
     const csv = [headers, ...rows]
       .map((r) => r.map((v) => `"${String(v || '').replace(/"/g, '""')}"`).join(','))
       .join('\n');
@@ -383,8 +549,77 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     return { total, submitted, pendingDocs, underReview, approved, rejected };
   }, [applications]);
 
-  // 1. Login Gate
+  // 0. Password Recovery Gate (From Supabase Reset Email Link)
+  if (isPasswordRecovery && user) {
+    return (
+      <div className="min-h-[75vh] bg-slate-50 flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-white border border-slate-200 rounded-xl p-8 space-y-6">
+          <div>
+            <p className="text-xs font-semibold tracking-wider text-[#EA580C] mb-1">
+              SUPABASE AUTH PASSWORD RECOVERY
+            </p>
+            <h1 className="font-display text-2xl font-bold text-[#0F2447]">
+              Set New Administrator Password
+            </h1>
+            <p className="text-sm text-slate-600 mt-2">
+              Signed in as <strong>{user.email}</strong>. Enter a strong new password (minimum 8
+              characters) to complete recovery.
+            </p>
+          </div>
+
+          {authError && (
+            <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-800">
+              {authError}
+            </div>
+          )}
+
+          <form onSubmit={handleUpdateRecoveryPassword} className="space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                New Password
+              </label>
+              <input
+                required
+                minLength={8}
+                type="password"
+                autoComplete="new-password"
+                value={newRecoveryPassword}
+                onChange={(e) => setNewRecoveryPassword(e.target.value)}
+                placeholder="Minimum 8 characters"
+                className="w-full px-3 py-2.5 text-sm border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Confirm New Password
+              </label>
+              <input
+                required
+                minLength={8}
+                type="password"
+                autoComplete="new-password"
+                value={confirmRecoveryPassword}
+                onChange={(e) => setConfirmRecoveryPassword(e.target.value)}
+                placeholder="Re-enter new password"
+                className="w-full px-3 py-2.5 text-sm border border-slate-300 rounded-lg"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={authSubmitting}
+              className="w-full py-3 px-4 bg-[#0F2447] text-white text-sm font-semibold rounded-lg hover:bg-[#173566] disabled:opacity-60"
+            >
+              {authSubmitting ? 'Updating Password...' : 'Save Password & Enter Portal'}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  // 1. Login Gate (Supabase Email + Password Only; Public Registration Disabled)
   if (!user) {
+    const supabaseClientReady = getSupabasePublicConfig().configured;
     return (
       <div className="min-h-[75vh] bg-slate-50 flex items-center justify-center p-6">
         <div className="max-w-md w-full bg-white border border-slate-200 rounded-xl p-8 space-y-6">
@@ -396,10 +631,17 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               INDEPENDENCE FMCG Admin Portal
             </h1>
             <p className="text-sm text-slate-600 mt-2">
-              Sign in with an authorized corporate Google account to manage Pan-India partner
-              applications, territories, products, and CMS settings.
+              Sign in with your authorized corporate Supabase administrator credentials. Self-service
+              registration is disabled.
             </p>
           </div>
+
+          {!supabaseClientReady && (
+            <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900">
+              Supabase browser configuration pending: set <code>VITE_SUPABASE_URL</code> and{' '}
+              <code>VITE_SUPABASE_PUBLISHABLE_KEY</code> in environment variables.
+            </div>
+          )}
 
           {authError && (
             <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-800">
@@ -407,14 +649,102 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={handleGoogleSignIn}
-            className="w-full py-3 px-4 bg-[#0F2447] text-white text-sm font-semibold rounded-lg hover:bg-[#173566] transition-colors flex items-center justify-center gap-2"
-          >
-            <Shield className="w-4 h-4" />
-            <span>Sign In with Google (Admin)</span>
-          </button>
+          {authSuccess && (
+            <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-900">
+              {authSuccess}
+            </div>
+          )}
+
+          {authMode === 'login' ? (
+            <form onSubmit={handlePasswordSignIn} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Administrator Email
+                </label>
+                <input
+                  required
+                  type="email"
+                  autoComplete="email"
+                  value={authEmail}
+                  onChange={(e) => setAuthEmail(e.target.value)}
+                  placeholder="admin@independencefmcg.in"
+                  className="w-full px-3 py-2.5 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Password
+                </label>
+                <input
+                  required
+                  type="password"
+                  autoComplete="current-password"
+                  value={authPassword}
+                  onChange={(e) => setAuthPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  className="w-full px-3 py-2.5 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={authSubmitting || !supabaseClientReady}
+                className="w-full py-3 px-4 bg-[#0F2447] text-white text-sm font-semibold rounded-lg hover:bg-[#173566] transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+              >
+                <Shield className="w-4 h-4" />
+                <span>{authSubmitting ? 'Verifying Credentials...' : 'Sign In (Admin)'}</span>
+              </button>
+              <div className="text-right">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('reset');
+                    setAuthError('');
+                    setAuthSuccess('');
+                  }}
+                  className="text-xs font-semibold text-[#0F2447] hover:underline"
+                >
+                  Forgot or Reset Password?
+                </button>
+              </div>
+            </form>
+          ) : (
+            <form onSubmit={handlePasswordResetRequest} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Registered Administrator Email
+                </label>
+                <input
+                  required
+                  type="email"
+                  autoComplete="email"
+                  value={authEmail}
+                  onChange={(e) => setAuthEmail(e.target.value)}
+                  placeholder="admin@independencefmcg.in"
+                  className="w-full px-3 py-2.5 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={authSubmitting || !supabaseClientReady}
+                className="w-full py-3 px-4 bg-[#0F2447] text-white text-sm font-semibold rounded-lg hover:bg-[#173566] transition-colors disabled:opacity-60"
+              >
+                {authSubmitting ? 'Sending Reset Link...' : 'Send Password Reset Link'}
+              </button>
+              <div className="text-right">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('login');
+                    setAuthError('');
+                    setAuthSuccess('');
+                  }}
+                  className="text-xs font-semibold text-[#0F2447] hover:underline"
+                >
+                  Back to Admin Sign In
+                </button>
+              </div>
+            </form>
+          )}
         </div>
       </div>
     );
@@ -436,15 +766,16 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             Unauthorized Account
           </h1>
           <p className="text-sm text-slate-600">
-            Signed in as <strong>{user.email}</strong>, which is not listed as an active
+            Signed in as <strong>{user.email}</strong>, which is not authorized as an active
             INDEPENDENCE FMCG administrator.
           </p>
+          {authError && <p className="text-xs text-red-700">{authError}</p>}
           <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono text-slate-700">
-            User UID: {user.uid}
+            Supabase Auth UUID: {user.id}
           </div>
           <button
             type="button"
-            onClick={() => signOut(auth)}
+            onClick={() => void signOutAdmin()}
             className="px-4 py-2 bg-[#0F2447] text-white text-xs font-semibold rounded-lg"
           >
             Sign Out
@@ -454,27 +785,38 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     );
   }
 
+  const visibleTabs: Array<{ id: AdminTab; label: string }> = [
+    { id: 'overview', label: 'Dashboard Overview' },
+    ...(canViewApplications
+      ? [{ id: 'applications' as AdminTab, label: `Applications (${applications.length})` }]
+      : []),
+    ...(isSuperAdmin ? [{ id: 'products' as AdminTab, label: 'Products & Categories' }] : []),
+    ...(isSuperAdmin || canViewTerritories
+      ? [{ id: 'territories' as AdminTab, label: 'Pan-India Territories' }]
+      : []),
+    ...(isSuperAdmin ? [{ id: 'investments' as AdminTab, label: 'Investment Terms' }] : []),
+    ...(isSuperAdmin ? [{ id: 'cms' as AdminTab, label: 'Website Content & FAQs' }] : []),
+    ...(canViewEnquiries
+      ? [{ id: 'enquiries' as AdminTab, label: `Enquiries (${enquiries.length})` }]
+      : []),
+    { id: 'system', label: isSuperAdmin ? 'System, Roles & Logs' : 'System & Permissions' },
+  ];
+
   return (
     <div className="bg-slate-50 min-h-[82vh] flex flex-col lg:flex-row">
       {/* Sidebar Navigation */}
       <aside className="lg:w-64 bg-[#0F2447] text-slate-200 shrink-0 p-4 space-y-1">
         <div className="px-3 py-3 border-b border-slate-800 mb-3">
-          <p className="text-xs font-semibold text-amber-300">ADMIN CONSOLE</p>
+          <p className="text-xs font-semibold text-amber-300">
+            ADMIN CONSOLE · {adminRole?.toUpperCase()}
+          </p>
+          {adminDisplayName && (
+            <p className="text-xs font-semibold text-white truncate mt-0.5">{adminDisplayName}</p>
+          )}
           <p className="text-xs text-slate-300 truncate mt-0.5">{user.email}</p>
         </div>
 
-        {(
-          [
-            { id: 'overview', label: 'Dashboard Overview' },
-            { id: 'applications', label: `Applications (${applications.length})` },
-            { id: 'products', label: 'Products & Categories' },
-            { id: 'territories', label: 'Pan-India Territories' },
-            { id: 'investments', label: 'Investment Terms' },
-            { id: 'cms', label: 'Website Content & FAQs' },
-            { id: 'enquiries', label: `Enquiries (${enquiries.length})` },
-            { id: 'system', label: 'System, Roles & Logs' },
-          ] as Array<{ id: AdminTab; label: string }>
-        ).map((tab) => (
+        {visibleTabs.map((tab) => (
           <button
             key={tab.id}
             type="button"
@@ -490,31 +832,35 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         ))}
 
         <div className="pt-4 border-t border-slate-800 mt-4 space-y-2">
+          {isSuperAdmin && (
+            <button
+              type="button"
+              onClick={async () => {
+                if (!user.email) return;
+                setErrorBanner('');
+                try {
+                  await seedDefaultCatalogDb();
+                  await onRefreshPublicData();
+                  await loadAdminDatasets();
+                  setStatusBanner(
+                    'Synchronized default corporate catalog & settings to Supabase PostgreSQL.'
+                  );
+                } catch (err) {
+                  setErrorBanner(
+                    err instanceof Error
+                      ? err.message
+                      : 'Failed to synchronize PostgreSQL seed data.'
+                  );
+                }
+              }}
+              className="w-full px-3 py-2 bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-amber-300 rounded-lg text-left"
+            >
+              Sync Default Seed to PostgreSQL
+            </button>
+          )}
           <button
             type="button"
-            onClick={async () => {
-              if (!user.email) return;
-              setErrorBanner('');
-              try {
-                await seedDefaultCatalogDb();
-                await onRefreshPublicData();
-                await loadAdminDatasets();
-                setStatusBanner(
-                  'Synchronized default corporate catalog & settings to Supabase PostgreSQL.'
-                );
-              } catch (err) {
-                setErrorBanner(
-                  err instanceof Error ? err.message : 'Failed to synchronize PostgreSQL seed data.'
-                );
-              }
-            }}
-            className="w-full px-3 py-2 bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-amber-300 rounded-lg text-left"
-          >
-            Sync Default Seed to PostgreSQL
-          </button>
-          <button
-            type="button"
-            onClick={() => signOut(auth)}
+            onClick={() => void signOutAdmin()}
             className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-300 hover:text-white"
           >
             <LogOut className="w-4 h-4" />
@@ -572,44 +918,53 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         {/* TAB 1: OVERVIEW */}
         {activeTab === 'overview' && (
           <div className="space-y-6">
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-              {[
-                { label: 'Total Applications', value: kpis.total, color: 'text-[#0F2447]' },
-                { label: 'New Submitted', value: kpis.submitted, color: 'text-[#EA580C]' },
-                { label: 'Docs Pending', value: kpis.pendingDocs, color: 'text-amber-700' },
-                { label: 'Under Review', value: kpis.underReview, color: 'text-blue-700' },
-                { label: 'Approved', value: kpis.approved, color: 'text-[#15803D]' },
-                { label: 'Rejected', value: kpis.rejected, color: 'text-red-700' },
-              ].map((kpi) => (
-                <div key={kpi.label} className="bg-white border border-slate-200 rounded-xl p-4">
-                  <p className="text-xs text-slate-500">{kpi.label}</p>
-                  <p className={`font-mono-tabular text-2xl font-bold mt-1 ${kpi.color}`}>
-                    {kpi.value}
-                  </p>
+            {canViewApplications ? (
+              <>
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+                  {[
+                    { label: 'Total Applications', value: kpis.total, color: 'text-[#0F2447]' },
+                    { label: 'New Submitted', value: kpis.submitted, color: 'text-[#EA580C]' },
+                    { label: 'Docs Pending', value: kpis.pendingDocs, color: 'text-amber-700' },
+                    { label: 'Under Review', value: kpis.underReview, color: 'text-blue-700' },
+                    { label: 'Approved', value: kpis.approved, color: 'text-[#15803D]' },
+                    { label: 'Rejected', value: kpis.rejected, color: 'text-red-700' },
+                  ].map((kpi) => (
+                    <div key={kpi.label} className="bg-white border border-slate-200 rounded-xl p-4">
+                      <p className="text-xs text-slate-500">{kpi.label}</p>
+                      <p className={`font-mono-tabular text-2xl font-bold mt-1 ${kpi.color}`}>
+                        {kpi.value}
+                      </p>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              {(['dealership', 'cf_agency', 'super_stockist', 'distributorship'] as OpportunityCategory[]).map(
-                (cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => {
-                      setFilterCat(cat);
-                      setActiveTab('applications');
-                    }}
-                    className="bg-white border border-slate-200 rounded-xl p-5 text-left hover:border-[#0F2447] transition-colors"
-                  >
-                    <p className="text-xs text-slate-500">{OPPORTUNITY_LABELS[cat]}</p>
-                    <p className="font-mono-tabular text-xl font-bold text-[#0F2447] mt-1">
-                      {applications.filter((a) => a.category === cat).length} Applications
-                    </p>
-                  </button>
-                )
-              )}
-            </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                  {(['dealership', 'cf_agency', 'super_stockist', 'distributorship'] as OpportunityCategory[]).map(
+                    (cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => {
+                          setFilterCat(cat);
+                          setActiveTab('applications');
+                        }}
+                        className="bg-white border border-slate-200 rounded-xl p-5 text-left hover:border-[#0F2447] transition-colors"
+                      >
+                        <p className="text-xs text-slate-500">{OPPORTUNITY_LABELS[cat]}</p>
+                        <p className="font-mono-tabular text-xl font-bold text-[#0F2447] mt-1">
+                          {applications.filter((a) => a.category === cat).length} Applications
+                        </p>
+                      </button>
+                    )
+                  )}
+                </div>
+              </>
+            ) : (
+              <div className="bg-white border border-slate-200 rounded-xl p-5 text-xs text-slate-600">
+                Application records and metrics are restricted. Only permissions explicitly granted
+                by the Super Admin appear in your sidebar.
+              </div>
+            )}
             {supabaseHealth && (
               <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-wrap items-center justify-between gap-4 text-xs">
                 <div>
@@ -636,7 +991,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         )}
 
         {/* TAB 2: APPLICATIONS */}
-        {activeTab === 'applications' && (
+        {activeTab === 'applications' && canViewApplications && (
           <div className="space-y-6">
             <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center gap-3">
               <input
@@ -750,12 +1105,20 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   <div>
                     <p className="text-xs text-slate-500">{OPPORTUNITY_LABELS[selectedApp.category]}</p>
                     <h2 className="font-mono-tabular text-xl font-bold text-[#0F2447]">
-                      {selectedApp.applicationRefId} — {selectedApp.applicantName}
+                      {selectedApp.applicationRefId}
+                      {isSuperAdmin ? ` — ${selectedApp.applicantName}` : ''}
                     </h2>
-                    <p className="text-xs text-slate-600 mt-1">
-                      Mobile: {selectedApp.mobile} · Email: {selectedApp.email} · PIN:{' '}
-                      {selectedApp.pinCode}
-                    </p>
+                    {isSuperAdmin ? (
+                      <p className="text-xs text-slate-600 mt-1">
+                        Mobile: {selectedApp.mobile} · Email: {selectedApp.email} · PIN:{' '}
+                        {selectedApp.pinCode}
+                      </p>
+                    ) : (
+                      <p className="text-xs text-slate-600 mt-1">
+                        PIN: {selectedApp.pinCode} · Applicant contact PII, business details, and
+                        internal remarks are restricted to Primary Super Admin.
+                      </p>
+                    )}
                   </div>
                   <button
                     type="button"
@@ -793,10 +1156,79 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 </div>
 
                 {/* Private Documents */}
+                {canViewDocuments ? (
                 <div className="space-y-3">
-                  <h3 className="text-sm font-bold text-[#0F2447]">
-                    Uploaded Private Documents ({selectedAppDocs.length})
-                  </h3>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h3 className="text-sm font-bold text-[#0F2447]">
+                      Uploaded Private Documents ({selectedAppDocs.length})
+                    </h3>
+                    {canUploadDocuments && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="text"
+                        value={adminDocType}
+                        onChange={(e) => setAdminDocType(e.target.value)}
+                        placeholder="Document label"
+                        className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg"
+                      />
+                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0F2447] text-white rounded-lg text-xs font-semibold cursor-pointer hover:bg-[#173566]">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>{uploadingAdminDoc ? 'Uploading...' : 'Upload Supporting Doc'}</span>
+                        <input
+                          type="file"
+                          disabled={uploadingAdminDoc}
+                          accept=".pdf,image/jpeg,image/png,image/webp"
+                          className="sr-only"
+                          onChange={async (e) => {
+                            const f = e.target.files?.[0];
+                            e.target.value = '';
+                            if (!f || !selectedApp) return;
+                            setErrorBanner('');
+                            const allowed = [
+                              'application/pdf',
+                              'image/jpeg',
+                              'image/png',
+                              'image/webp',
+                            ];
+                            if (!allowed.includes(f.type)) {
+                              setErrorBanner('Only PDF, JPG, PNG, or WEBP documents are permitted.');
+                              return;
+                            }
+                            if (f.size > 5 * 1024 * 1024) {
+                              setErrorBanner('Document exceeds 5 MB private storage limit.');
+                              return;
+                            }
+                            const magic = await validateFileMagicBytes(f);
+                            if (!magic.valid) {
+                              setErrorBanner(magic.reason || 'Invalid file signature.');
+                              return;
+                            }
+                            setUploadingAdminDoc(true);
+                            try {
+                              const uploaded = await uploadAdminApplicationDocumentDb(
+                                selectedApp.id,
+                                adminDocType.trim() || 'Verification Supporting Document',
+                                f
+                              );
+                              setSelectedAppDocs((prev) => [...prev, uploaded]);
+                              setStatusBanner(
+                                `Uploaded ${uploaded.fileName} securely to private partner-documents storage.`
+                              );
+                            } catch (err) {
+                              setErrorBanner(
+                                err instanceof Error
+                                  ? err.message
+                                  : 'Unable to upload private document.'
+                              );
+                            } finally {
+                              setUploadingAdminDoc(false);
+                            }
+                          }}
+                        />
+                      </label>
+                    </div>
+                    )}
+                  </div>
                   {selectedAppDocs.length === 0 ? (
                     <p className="text-xs text-slate-500">No documents attached to this record.</p>
                   ) : (
@@ -809,13 +1241,18 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                           <div className="min-w-0">
                             <p className="text-xs font-bold text-slate-900 truncate">{d.docType}</p>
                             <p className="text-xs text-slate-500 truncate">
-                              {d.fileName} ·{' '}
-                              <span className="font-mono">
-                                {d.storageProvider === 'supabase_storage' ||
-                                d.storageProvider === 'firebase_storage'
-                                  ? 'Supabase Private Storage'
-                                  : 'PostgreSQL Private Vault'}
-                              </span>
+                              {d.fileName}
+                              {d.storageProvider && (
+                                <>
+                                  {' '}
+                                  ·{' '}
+                                  <span className="font-mono">
+                                    {d.storageProvider === 'supabase_storage'
+                                      ? 'Supabase Private Storage'
+                                      : 'PostgreSQL Private Vault'}
+                                  </span>
+                                </>
+                              )}
                             </p>
                             <p
                               className={`text-xs font-semibold mt-0.5 ${
@@ -826,20 +1263,29 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                             </p>
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => handleOpenPrivateDocPreview(d)}
-                              className="px-2.5 py-1.5 border border-slate-300 rounded text-xs font-semibold hover:bg-slate-50"
-                            >
-                              Preview
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDownloadPrivateDoc(d)}
-                              className="px-2.5 py-1.5 border border-slate-300 rounded text-xs font-semibold hover:bg-slate-50"
-                            >
-                              Download
-                            </button>
+                            {isSuperAdmin ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenPrivateDocPreview(d)}
+                                  className="px-2.5 py-1.5 border border-slate-300 rounded text-xs font-semibold hover:bg-slate-50"
+                                >
+                                  Preview
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDownloadPrivateDoc(d)}
+                                  className="px-2.5 py-1.5 border border-slate-300 rounded text-xs font-semibold hover:bg-slate-50"
+                                >
+                                  Download
+                                </button>
+                              </>
+                            ) : (
+                              <span className="text-[11px] text-slate-500 px-1">
+                                Raw file: Super Admin only
+                              </span>
+                            )}
+                            {canUpdateWorkflow && (
                             <button
                               type="button"
                               onClick={async () => {
@@ -868,6 +1314,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                             >
                               {d.verified ? 'Unverify' : 'Verify'}
                             </button>
+                            )}
                           </div>
                         </div>
                       ))}
@@ -909,8 +1356,15 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     </div>
                   )}
                 </div>
+                ) : (
+                  <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600">
+                    Private KYC documents require explicit <code>view_documents</code> permission
+                    granted by Super Admin.
+                  </div>
+                )}
 
                 {/* Workflow Transition Controls */}
+                {canUpdateWorkflow && (
                 <div className="border-t border-slate-200 pt-4 space-y-4">
                   <h3 className="text-sm font-bold text-[#0F2447]">Update Workflow &amp; Remarks</h3>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -953,6 +1407,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                         className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
                       />
                     </div>
+                    {isSuperAdmin && (
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">
                         Internal Admin Remarks (Private)
@@ -964,6 +1419,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                         className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
                       />
                     </div>
+                    )}
                   </div>
                   <div className="flex flex-wrap gap-3">
                     <button
@@ -992,13 +1448,14 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     </button>
                   </div>
                 </div>
+                )}
               </div>
             )}
           </div>
         )}
 
-        {/* TAB 3: PRODUCTS */}
-        {activeTab === 'products' && (
+        {/* TAB 3: PRODUCTS (Strictly Super Admin) */}
+        {activeTab === 'products' && isSuperAdmin && (
           <div className="space-y-6">
             <form
               id="admin-product-form"
@@ -1218,9 +1675,10 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           </div>
         )}
 
-        {/* TAB 4: TERRITORIES */}
-        {activeTab === 'territories' && (
+        {/* TAB 4: TERRITORIES (Write strictly Super Admin; read-only for view_territories) */}
+        {activeTab === 'territories' && (isSuperAdmin || canViewTerritories) && (
           <div className="space-y-6">
+            {isSuperAdmin ? (
             <form
               id="admin-territory-form"
               onSubmit={async (e) => {
@@ -1410,6 +1868,12 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 {terrForm.id ? 'Update Territory Rule' : 'Save Territory Rule'}
               </button>
             </form>
+            ) : (
+              <div className="p-4 bg-white border border-slate-200 rounded-xl text-xs text-slate-600">
+                Read-only territory availability view. Only <strong>Super Admin</strong> can create,
+                modify, or delete territories and view partner allocation records.
+              </div>
+            )}
 
             <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
               <table className="w-full text-left text-xs">
@@ -1420,18 +1884,19 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     <th className="px-4 py-3">PIN</th>
                     <th className="px-4 py-3">Status</th>
                     <th className="px-4 py-3">Open Categories</th>
-                    <th className="px-4 py-3 text-right">Actions</th>
+                    {isSuperAdmin && <th className="px-4 py-3">Allocated Partner</th>}
+                    {isSuperAdmin && <th className="px-4 py-3 text-right">Actions</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {territories.length === 0 ? (
+                  {adminTerritories.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="px-4 py-6 text-center text-slate-500">
+                      <td colSpan={isSuperAdmin ? 7 : 5} className="px-4 py-6 text-center text-slate-500">
                         All 36 States/UTs default to Open unless restricted above.
                       </td>
                     </tr>
                   ) : (
-                    territories.map((t) => (
+                    adminTerritories.map((t) => (
                       <tr key={t.id}>
                         <td className="px-4 py-3 font-semibold">{t.state}</td>
                         <td className="px-4 py-3">
@@ -1444,6 +1909,12 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                             ? t.availableCategories.map((c) => OPPORTUNITY_LABELS[c]).join(', ')
                             : 'None'}
                         </td>
+                        {isSuperAdmin && (
+                          <td className="px-4 py-3 text-slate-700">
+                            {t.allocatedPartner ? t.allocatedPartner : <span className="text-slate-400">—</span>}
+                          </td>
+                        )}
+                        {isSuperAdmin && (
                         <td className="px-4 py-3 text-right space-x-3">
                           <button
                             type="button"
@@ -1487,6 +1958,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                             <Trash2 className="w-4 h-4 inline" />
                           </button>
                         </td>
+                        )}
                       </tr>
                     ))
                   )}
@@ -1496,8 +1968,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           </div>
         )}
 
-        {/* TAB 5: INVESTMENTS */}
-        {activeTab === 'investments' && (
+        {/* TAB 5: INVESTMENTS (Strictly Super Admin) */}
+        {activeTab === 'investments' && isSuperAdmin && (
           <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
             <div className="flex flex-wrap gap-2">
               {(['dealership', 'cf_agency', 'super_stockist', 'distributorship'] as OpportunityCategory[]).map(
@@ -1692,8 +2164,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           </div>
         )}
 
-        {/* TAB 6: CMS */}
-        {activeTab === 'cms' && (
+        {/* TAB 6: CMS (Strictly Super Admin) */}
+        {activeTab === 'cms' && isSuperAdmin && (
           <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-6 text-xs">
             <h2 className="font-display text-lg font-bold text-[#0F2447]">
               Website Content, Corporate Profile &amp; Contact Settings
@@ -1933,7 +2405,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         )}
 
         {/* TAB 7: ENQUIRIES */}
-        {activeTab === 'enquiries' && (
+        {activeTab === 'enquiries' && canViewEnquiries && (
           <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 border-b border-slate-200">
@@ -1965,8 +2437,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       <td className="px-4 py-3">
                         <select
                           value={enq.status}
+                          disabled={!canUpdateEnquiries}
                           onChange={async (e) => {
-                            if (!user?.email) return;
+                            if (!user?.email || !canUpdateEnquiries) return;
                             setErrorBanner('');
                             const next = e.target.value as EnquiryRecord['status'];
                             try {
@@ -1984,7 +2457,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                               );
                             }
                           }}
-                          className="px-2 py-1 border border-slate-300 rounded bg-white"
+                          className="px-2 py-1 border border-slate-300 rounded bg-white disabled:opacity-60"
                         >
                           <option value="new">New</option>
                           <option value="in_progress">In Progress</option>
@@ -2072,87 +2545,203 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               </div>
             </div>
 
-            {/* Admin Role Management */}
+            {/* Non-Super-Admin Granted Permissions Summary */}
+            {!isSuperAdmin && (
+              <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-3 text-xs">
+                <h2 className="font-display text-lg font-bold text-[#0F2447]">
+                  Explicitly Delegated Permissions ({adminRole})
+                </h2>
+                <p className="text-slate-600">
+                  Your account access is strictly scoped by the Super Admin. System settings,
+                  catalog, territories, admin accounts, and audit logs are reserved exclusively for
+                  Super Admin.
+                </p>
+                {adminPermissions.length === 0 ? (
+                  <p className="font-semibold text-amber-800">
+                    No operational permissions have been granted to this account yet.
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {adminPermissions.map((perm) => (
+                      <span
+                        key={perm}
+                        className="px-2.5 py-1 bg-slate-100 border border-slate-300 rounded font-mono text-[#0F2447]"
+                      >
+                        {perm}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Admin Role & Permission Management (Strictly Super Admin) */}
+            {isSuperAdmin && (
             <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
-              <h2 className="font-display text-lg font-bold text-[#0F2447]">
-                Admin Role-Based Access Management
-              </h2>
+              <div>
+                <h2 className="font-display text-lg font-bold text-[#0F2447]">
+                  Admin Role &amp; Permission Management (Exclusive Super Admin)
+                </h2>
+                <p className="text-xs text-slate-600 mt-1">
+                  Super Admin retains sole unrestricted authority over system configurations,
+                  products, territories, admin accounts, and audit logs. Other roles receive only
+                  the operational permissions explicitly selected below.
+                </p>
+              </div>
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
                   if (!user?.email) return;
                   setErrorBanner('');
                   try {
-                    await saveAdminUserDb(newAdmin);
+                    const res = await saveAdminUserDb(newAdmin);
                     setNewAdmin({
                       id: '',
                       uid: '',
+                      authUserId: null,
                       email: '',
                       displayName: '',
                       role: 'operations_admin',
                       active: true,
+                      permissions: [],
+                      inviteViaEmail: true,
                     });
                     await loadAdminDatasets();
-                    setStatusBanner('Administrator role record saved in Supabase PostgreSQL.');
+                    setStatusBanner(
+                      res.invited
+                        ? 'Administrator saved in PostgreSQL and Supabase Auth invite email sent.'
+                        : 'Administrator role & explicit permissions saved in Supabase PostgreSQL.'
+                    );
                   } catch (err) {
                     setErrorBanner(
                       err instanceof Error ? err.message : 'Unable to save administrator role.'
                     );
                   }
                 }}
-                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs"
+                className="space-y-4 text-xs"
               >
-                <input
-                  required
-                  type="text"
-                  value={newAdmin.uid}
-                  onChange={(e) => setNewAdmin({ ...newAdmin, uid: e.target.value })}
-                  placeholder="Firebase Auth UID"
-                  className="px-3 py-2 border border-slate-300 rounded-lg"
-                />
-                <input
-                  required
-                  type="email"
-                  value={newAdmin.email}
-                  onChange={(e) => setNewAdmin({ ...newAdmin, email: e.target.value })}
-                  placeholder="Admin Email"
-                  className="px-3 py-2 border border-slate-300 rounded-lg"
-                />
-                <input
-                  required
-                  type="text"
-                  value={newAdmin.displayName}
-                  onChange={(e) => setNewAdmin({ ...newAdmin, displayName: e.target.value })}
-                  placeholder="Display Name"
-                  className="px-3 py-2 border border-slate-300 rounded-lg"
-                />
-                <select
-                  value={newAdmin.role}
-                  onChange={(e) =>
-                    setNewAdmin({
-                      ...newAdmin,
-                      role: e.target.value as AdminUserRecord['role'],
-                    })
-                  }
-                  className="px-3 py-2 bg-white border border-slate-300 rounded-lg"
-                >
-                  <option value="super_admin">Super Admin</option>
-                  <option value="operations_admin">Operations Admin</option>
-                  <option value="territory_manager">Territory Manager</option>
-                  <option value="reviewer">Reviewer</option>
-                </select>
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-[#0F2447] text-white font-semibold rounded-lg"
-                >
-                  Grant Admin Access
-                </button>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                  <input
+                    type="text"
+                    value={newAdmin.uid}
+                    onChange={(e) => setNewAdmin({ ...newAdmin, uid: e.target.value })}
+                    placeholder="Supabase Auth UUID (optional)"
+                    className="px-3 py-2 border border-slate-300 rounded-lg"
+                  />
+                  <input
+                    required
+                    type="email"
+                    value={newAdmin.email}
+                    onChange={(e) => setNewAdmin({ ...newAdmin, email: e.target.value })}
+                    placeholder="Admin Email"
+                    className="px-3 py-2 border border-slate-300 rounded-lg"
+                  />
+                  <input
+                    required
+                    type="text"
+                    value={newAdmin.displayName}
+                    onChange={(e) => setNewAdmin({ ...newAdmin, displayName: e.target.value })}
+                    placeholder="Display Name"
+                    className="px-3 py-2 border border-slate-300 rounded-lg"
+                  />
+                  <select
+                    value={newAdmin.role === 'super_admin' ? 'operations_admin' : newAdmin.role}
+                    onChange={(e) =>
+                      setNewAdmin({
+                        ...newAdmin,
+                        role: e.target.value as AdminUserRecord['role'],
+                      })
+                    }
+                    className="px-3 py-2 bg-white border border-slate-300 rounded-lg"
+                  >
+                    <option value="operations_admin">Operations Admin (Restricted)</option>
+                    <option value="territory_manager">Territory Manager (Restricted)</option>
+                    <option value="reviewer">Reviewer (Restricted)</option>
+                  </select>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 bg-[#0F2447] text-white font-semibold rounded-lg"
+                  >
+                    {newAdmin.id ? 'Update Delegated Admin' : 'Grant Restricted Access'}
+                  </button>
+                </div>
+
+                <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-semibold text-[#0F2447]">
+                      Explicitly Granted Restricted Permissions
+                    </p>
+                    {newAdmin.id && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setNewAdmin({
+                            id: '',
+                            uid: '',
+                            authUserId: null,
+                            email: '',
+                            displayName: '',
+                            role: 'operations_admin',
+                            active: true,
+                            permissions: [],
+                            inviteViaEmail: true,
+                          })
+                        }
+                        className="text-slate-600 underline"
+                      >
+                        Reset Form
+                      </button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                    {DELEGATABLE_ADMIN_PERMISSIONS.map((perm) => {
+                      const checked = (newAdmin.permissions || []).includes(perm.key);
+                      return (
+                        <label
+                          key={perm.key}
+                          className="flex items-start gap-2 p-2 bg-white border border-slate-200 rounded cursor-pointer"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) => {
+                              const current = newAdmin.permissions || [];
+                              setNewAdmin({
+                                ...newAdmin,
+                                permissions: e.target.checked
+                                  ? Array.from(new Set([...current, perm.key]))
+                                  : current.filter((p) => p !== perm.key),
+                              });
+                            }}
+                            className="mt-0.5"
+                          />
+                          <span>
+                            <span className="font-semibold text-slate-800 block">{perm.label}</span>
+                            <span className="text-[11px] text-slate-500">{perm.description}</span>
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <label className="inline-flex items-center gap-2 text-slate-600 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(newAdmin.inviteViaEmail)}
+                    onChange={(e) => setNewAdmin({ ...newAdmin, inviteViaEmail: e.target.checked })}
+                  />
+                  <span>
+                    Send Supabase Auth invitation email if this administrator does not have a
+                    Supabase Auth account yet
+                  </span>
+                </label>
               </form>
 
               <div className="text-xs text-slate-600 space-y-2">
                 <p>
                   Active Configured Admins: {adminUsers.filter((a) => a.active).length} /{' '}
-                  {adminUsers.length} (plus primary bootstrapped super-admin)
+                  {adminUsers.length} (primary Super Admin protected)
                 </p>
                 {adminUsers.length > 0 && (
                   <div className="overflow-x-auto border border-slate-200 rounded-lg">
@@ -2162,6 +2751,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                           <th className="px-3 py-2">Name</th>
                           <th className="px-3 py-2">Email</th>
                           <th className="px-3 py-2">Role</th>
+                          <th className="px-3 py-2">Delegated Permissions</th>
+                          <th className="px-3 py-2">Auth UUID</th>
                           <th className="px-3 py-2">Status</th>
                           <th className="px-3 py-2 text-right">Action</th>
                         </tr>
@@ -2172,6 +2763,16 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                             <td className="px-3 py-2 font-semibold">{adm.displayName}</td>
                             <td className="px-3 py-2">{adm.email}</td>
                             <td className="px-3 py-2 font-mono">{adm.role}</td>
+                            <td className="px-3 py-2 text-slate-600">
+                              {adm.role === 'super_admin'
+                                ? 'ALL (Exclusive Full Control)'
+                                : (adm.permissions || []).length > 0
+                                  ? (adm.permissions || []).join(', ')
+                                  : 'None granted'}
+                            </td>
+                            <td className="px-3 py-2 font-mono text-slate-500">
+                              {adm.authUserId ? `${adm.authUserId.slice(0, 8)}...` : 'Pending first login'}
+                            </td>
                             <td className="px-3 py-2">
                               <span
                                 className={`font-semibold ${
@@ -2182,36 +2783,53 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                               </span>
                             </td>
                             <td className="px-3 py-2 text-right space-x-2">
-                              <button
-                                type="button"
-                                onClick={() => setNewAdmin(adm)}
-                                className="text-[#0F2447] font-semibold hover:underline"
-                              >
-                                Edit
-                              </button>
-                              {adm.email.toLowerCase() !== 'luckymain143@gmail.com' && (
-                                <button
-                                  type="button"
-                                  onClick={async () => {
-                                    setErrorBanner('');
-                                    try {
-                                      await saveAdminUserDb({ ...adm, active: !adm.active });
-                                      await loadAdminDatasets();
-                                      setStatusBanner(
-                                        `${adm.active ? 'Disabled' : 'Activated'} admin ${adm.email}.`
-                                      );
-                                    } catch (err) {
-                                      setErrorBanner(
-                                        err instanceof Error
-                                          ? err.message
-                                          : 'Unable to update admin status.'
-                                      );
-                                    }
-                                  }}
-                                  className="text-amber-700 font-semibold hover:underline"
-                                >
-                                  {adm.active ? 'Disable' : 'Activate'}
-                                </button>
+                              {adm.id !== 'admin_bootstrap_super' &&
+                                adm.email.toLowerCase() !== 'luckymain143@gmail.com' && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setNewAdmin({
+                                          ...adm,
+                                          permissions: adm.permissions || [],
+                                          inviteViaEmail: false,
+                                        })
+                                      }
+                                      className="text-[#0F2447] font-semibold hover:underline"
+                                    >
+                                      Edit
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        setErrorBanner('');
+                                        try {
+                                          await saveAdminUserDb({
+                                            ...adm,
+                                            permissions: adm.permissions || [],
+                                            active: !adm.active,
+                                          });
+                                          await loadAdminDatasets();
+                                          setStatusBanner(
+                                            `${adm.active ? 'Disabled' : 'Activated'} admin ${adm.email}.`
+                                          );
+                                        } catch (err) {
+                                          setErrorBanner(
+                                            err instanceof Error
+                                              ? err.message
+                                              : 'Unable to update admin status.'
+                                          );
+                                        }
+                                      }}
+                                      className="text-amber-700 font-semibold hover:underline"
+                                    >
+                                      {adm.active ? 'Disable' : 'Activate'}
+                                    </button>
+                                  </>
+                                )}
+                              {(adm.id === 'admin_bootstrap_super' ||
+                                adm.email.toLowerCase() === 'luckymain143@gmail.com') && (
+                                <span className="font-mono text-slate-400">Protected</span>
                               )}
                             </td>
                           </tr>
@@ -2222,9 +2840,11 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 )}
               </div>
             </div>
+            )}
 
             {/* Notification & Audit Logs */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {canViewNotifications && (
               <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
                 <div className="flex items-center gap-2 text-sm font-bold text-[#0F2447]">
                   <FileText className="w-4 h-4" />
@@ -2236,12 +2856,14 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       <span className="font-bold uppercase">{n.channel}</span> ·{' '}
                       <span>{n.eventType}</span> ·{' '}
                       <span className="font-mono">{n.status}</span>
-                      <p className="text-slate-500 mt-0.5">{n.detail}</p>
+                      {n.detail && <p className="text-slate-500 mt-0.5">{n.detail}</p>}
                     </div>
                   ))}
                 </div>
               </div>
+              )}
 
+              {isSuperAdmin && (
               <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
                 <div className="flex items-center gap-2 text-sm font-bold text-[#0F2447]">
                   <CheckCircle2 className="w-4 h-4" />
@@ -2257,6 +2879,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   ))}
                 </div>
               </div>
+              )}
             </div>
           </div>
         )}

@@ -123,7 +123,8 @@ export interface UploadedDocumentInput {
   fileName: string;
   mimeType: 'application/pdf' | 'image/jpeg' | 'image/png' | 'image/webp';
   fileSize: number;
-  dataUrl: string;
+  dataUrl?: string;
+  storagePath?: string;
   file?: File;
 }
 
@@ -134,11 +135,7 @@ export interface ApplicationDocumentRecord {
   fileName: string;
   mimeType: 'application/pdf' | 'image/jpeg' | 'image/png' | 'image/webp';
   fileSize: number;
-  storageProvider:
-    | 'supabase_storage'
-    | 'postgres_private_vault'
-    | 'firebase_storage'
-    | 'firestore_private_vault';
+  storageProvider?: 'supabase_storage' | 'postgres_private_vault';
   storagePath?: string;
   dataUrl?: string;
   verified: boolean;
@@ -207,13 +204,75 @@ export interface EnquiryRecord {
   createdAt?: unknown;
 }
 
+export type AdminRole = 'super_admin' | 'operations_admin' | 'territory_manager' | 'reviewer';
+
+export type AdminPermission =
+  | 'view_applications'
+  | 'update_application_workflow'
+  | 'view_documents'
+  | 'upload_documents'
+  | 'view_enquiries'
+  | 'update_enquiries'
+  | 'view_territories'
+  | 'view_notifications';
+
+export const DELEGATABLE_ADMIN_PERMISSIONS: ReadonlyArray<{
+  key: AdminPermission;
+  label: string;
+  description: string;
+}> = [
+  {
+    key: 'view_applications',
+    label: 'View Applications (Non-PII)',
+    description: 'Read onboarding queue status and geography (applicant PII and internal remarks reserved for Super Admin).',
+  },
+  {
+    key: 'update_application_workflow',
+    label: 'Update Workflow & Verify Docs',
+    description: 'Transition application stages, update public remarks, and verify documents (internal remarks reserved for Super Admin).',
+  },
+  {
+    key: 'view_documents',
+    label: 'View Document Checklist',
+    description: 'Inspect document verification status and file metadata (raw downloads and storage paths reserved for Super Admin).',
+  },
+  {
+    key: 'upload_documents',
+    label: 'Upload Supporting Docs',
+    description: 'Attach verification documents to private partner-documents storage.',
+  },
+  {
+    key: 'view_enquiries',
+    label: 'View Enquiries (Non-PII)',
+    description: 'Read incoming enquiry category and message (sender contact details reserved for Super Admin).',
+  },
+  {
+    key: 'update_enquiries',
+    label: 'Update Enquiry Status',
+    description: 'Mark enquiries as In Progress or Resolved.',
+  },
+  {
+    key: 'view_territories',
+    label: 'View Territory Coverage (Read-Only)',
+    description: 'Inspect state/district availability without editing rules or partner names.',
+  },
+  {
+    key: 'view_notifications',
+    label: 'View Notification Logs',
+    description: 'Inspect masked email/SMS/WhatsApp dispatch status (internal gateway detail reserved for Super Admin).',
+  },
+];
+
 export interface AdminUserRecord {
   id: string;
   uid: string;
+  authUserId?: string | null;
   email: string;
   displayName: string;
-  role: 'super_admin' | 'operations_admin' | 'territory_manager' | 'reviewer';
+  role: AdminRole;
   active: boolean;
+  permissions?: AdminPermission[];
+  inviteViaEmail?: boolean;
 }
 
 export interface NotificationLogRecord {

@@ -1,5 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
-import { auth } from '../lib/firebase';
+import { getSupabaseBrowserClient } from '../lib/supabase';
 import {
   DEFAULT_INVESTMENT_SETTINGS,
   DEFAULT_PRODUCT_CATEGORIES,
@@ -8,6 +7,7 @@ import {
   resolveAuthenticProductImage,
 } from '../data/seedData';
 import type {
+  AdminPermission,
   AdminUserRecord,
   ApplicationDocumentRecord,
   ApplicationRecord,
@@ -25,9 +25,6 @@ import type {
   UploadedDocumentInput,
   WebsiteSettings,
 } from '../types';
-import type { Database } from '../types/supabase';
-
-const DEFAULT_SUPABASE_URL = 'https://acleldqwwqnpnaguwgqk.supabase.co';
 
 export async function validateFileMagicBytes(file: File): Promise<{ valid: boolean; reason?: string }> {
   try {
@@ -112,16 +109,100 @@ export interface AdminOverviewPayload {
   auditLogs: AuditLogRecord[];
 }
 
+export interface AdminVerificationResult {
+  authorized: boolean;
+  isSuperAdmin?: boolean;
+  email?: string;
+  role?: AdminUserRecord['role'];
+  permissions?: AdminPermission[];
+  displayName?: string;
+  authUserId?: string;
+  reason?: string;
+}
+
 async function getAdminAuthHeaders(extraHeaders?: Record<string, string>): Promise<Record<string, string>> {
-  const currentUser = auth.currentUser;
-  if (!currentUser) {
+  const sb = getSupabaseBrowserClient();
+  if (!sb) {
+    throw new Error(
+      'Supabase browser authentication is not configured (missing VITE_SUPABASE_PUBLISHABLE_KEY).'
+    );
+  }
+  const { data, error } = await sb.auth.getSession();
+  const accessToken = data?.session?.access_token;
+  if (error || !accessToken) {
     throw new Error('Administrator authentication session is required.');
   }
-  const idToken = await currentUser.getIdToken();
   return {
-    Authorization: `Bearer ${idToken}`,
+    Authorization: `Bearer ${accessToken}`,
     ...extraHeaders,
   };
+}
+
+export async function signInAdminWithPassword(
+  email: string,
+  password: string
+): Promise<AdminVerificationResult> {
+  const sb = getSupabaseBrowserClient();
+  if (!sb) {
+    throw new Error(
+      'Supabase Auth client is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY.'
+    );
+  }
+  const { data, error } = await sb.auth.signInWithPassword({
+    email: email.trim().toLowerCase(),
+    password,
+  });
+  if (error || !data.session) {
+    throw new Error(error?.message || 'Invalid administrator email or password.');
+  }
+  const verification = await verifyAdminAccessDetailedDb();
+  if (!verification.authorized) {
+    await sb.auth.signOut().catch(() => {});
+    throw new Error(
+      verification.reason || 'Account is not authorized as an active administrator.'
+    );
+  }
+  return verification;
+}
+
+export async function requestAdminPasswordReset(email: string): Promise<void> {
+  const sb = getSupabaseBrowserClient();
+  if (!sb) {
+    throw new Error(
+      'Supabase Auth client is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY.'
+    );
+  }
+  const cleanEmail = email.trim().toLowerCase();
+  if (!cleanEmail) {
+    throw new Error('Please enter your administrator email address.');
+  }
+  const { error } = await sb.auth.resetPasswordForEmail(cleanEmail, {
+    redirectTo: `${window.location.origin}/admin`,
+  });
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+export async function updateAdminPassword(newPassword: string): Promise<void> {
+  const sb = getSupabaseBrowserClient();
+  if (!sb) {
+    throw new Error('Supabase Auth client is not configured.');
+  }
+  if (newPassword.length < 8) {
+    throw new Error('Password must be at least 8 characters long.');
+  }
+  const { error } = await sb.auth.updateUser({ password: newPassword });
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+export async function signOutAdmin(): Promise<void> {
+  const sb = getSupabaseBrowserClient();
+  if (sb) {
+    await sb.auth.signOut();
+  }
 }
 
 async function parseApiJson<T>(res: Response): Promise<T> {
@@ -168,22 +249,36 @@ export async function fetchIntegrationStatus(): Promise<IntegrationStatusRespons
 }
 
 async function fetchPublicCatalogViaPublishableKey(): Promise<PublicBootstrapPayload | null> {
-  const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL || DEFAULT_SUPABASE_URL).trim();
-  const publishableKey = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || '').trim();
-  if (!supabaseUrl || !publishableKey) return null;
-
-  const client = createClient<Database>(supabaseUrl, publishableKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+  const client = getSupabaseBrowserClient();
+  if (!client) return null;
 
   const [wsRes, catRes, prodRes, invRes, terrRes] = await Promise.all([
-    client.from('website_settings').select('*').eq('id', 'corporate').maybeSingle(),
-    client.from('product_categories').select('*').eq('active', true).order('sort_order', { ascending: true }),
-    client.from('products').select('*').eq('status', 'published'),
-    client.from('investment_settings').select('*'),
+    client
+      .from('website_settings')
+      .select(
+        'id, company_name, tagline, hero_heading, hero_subheading, hero_banner_url, about_intro, vision, mission, objectives, quality_commitment, distribution_strategy, contact_email, contact_phone, whatsapp_number, office_address, faqs, updated_at'
+      )
+      .eq('id', 'corporate')
+      .maybeSingle(),
+    client
+      .from('product_categories')
+      .select('id, name, slug, description, image_url, sort_order, active, created_at, updated_at')
+      .eq('active', true)
+      .order('sort_order', { ascending: true }),
+    client
+      .from('products')
+      .select(
+        'id, name, category_id, category_name, description, product_info, pack_sizes, image_url, status, featured, is_sample, created_at, updated_at'
+      )
+      .eq('status', 'published'),
+    client
+      .from('investment_settings')
+      .select(
+        'opportunity_type, title, summary, initial_investment, security_deposit, initial_stock, infrastructure, warehouse, transportation, other_charges, terms_label, disclaimer, eligibility_points, required_documents, updated_at'
+      ),
     client
       .from('territories')
-      .select('id, state, state_type, district, city, pin_code, status, available_categories'),
+      .select('id, state, state_type, district, city, pin_code, status, available_categories, updated_at'),
   ]);
 
   if (wsRes.error && catRes.error && prodRes.error) {
@@ -326,6 +421,15 @@ export async function fetchPublicBootstrap(): Promise<PublicBootstrapPayload> {
 // Public Transactional Operations (Strictly Supabase PostgreSQL — No Fake Fallbacks)
 // =============================================================================
 
+function fileToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error(`Unable to read file ${file.name}.`));
+    reader.readAsDataURL(file);
+  });
+}
+
 export async function submitPartnerApplicationDb(input: {
   category: OpportunityCategory;
   applicantName: string;
@@ -339,6 +443,73 @@ export async function submitPartnerApplicationDb(input: {
   businessDetails: Record<string, string>;
   documents: UploadedDocumentInput[];
 }): Promise<{ applicationRefId: string; applicationId: string }> {
+  const sb = getSupabaseBrowserClient();
+  const draftId = `draft_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+  const preparedDocs: Array<{
+    docType: string;
+    fileName: string;
+    mimeType: UploadedDocumentInput['mimeType'];
+    fileSize: number;
+    dataUrl?: string;
+    storagePath?: string;
+    uploadProof?: string;
+  }> = [];
+
+  for (const d of input.documents) {
+    if (sb && d.file) {
+      try {
+        const signRes = await fetch('/api/db/applications/upload-url', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            draftId,
+            fileName: d.fileName,
+            mimeType: d.mimeType,
+            fileSize: d.fileSize,
+          }),
+        });
+        if (signRes.ok) {
+          const signed = (await signRes.json()) as {
+            storagePath: string;
+            token: string;
+            uploadProof: string;
+          };
+          const { error: upErr } = await sb.storage
+            .from('partner-documents')
+            .uploadToSignedUrl(signed.storagePath, signed.token, d.file, {
+              contentType: d.mimeType,
+            });
+          if (!upErr) {
+            preparedDocs.push({
+              docType: d.docType,
+              fileName: d.fileName,
+              mimeType: d.mimeType,
+              fileSize: d.fileSize,
+              storagePath: signed.storagePath,
+              uploadProof: signed.uploadProof,
+            });
+            continue;
+          }
+        }
+      } catch {
+        // Fall through to inline relay fallback for smaller files
+      }
+    }
+
+    const fallbackDataUrl = d.dataUrl || (d.file ? await fileToDataUrl(d.file) : '');
+    if (!fallbackDataUrl) {
+      throw new Error(`Unable to prepare document "${d.fileName}" for private upload.`);
+    }
+    preparedDocs.push({
+      docType: d.docType,
+      fileName: d.fileName,
+      mimeType: d.mimeType,
+      fileSize: d.fileSize,
+      dataUrl: fallbackDataUrl,
+    });
+  }
+
   const payload = {
     category: input.category,
     applicantName: input.applicantName.trim(),
@@ -350,13 +521,7 @@ export async function submitPartnerApplicationDb(input: {
     pinCode: input.pinCode.trim(),
     preferredTerritory: input.preferredTerritory.trim(),
     businessDetails: input.businessDetails,
-    documents: input.documents.map((d) => ({
-      docType: d.docType,
-      fileName: d.fileName,
-      mimeType: d.mimeType,
-      fileSize: d.fileSize,
-      dataUrl: d.dataUrl,
-    })),
+    documents: preparedDocs,
   };
 
   const res = await fetch('/api/db/applications', {
@@ -416,19 +581,48 @@ export async function submitEnquiryDb(input: {
 }
 
 // =============================================================================
-// Admin Operations (Firebase Auth Bearer Verified -> Server Service Role -> Supabase PostgreSQL)
+// Admin Operations (Supabase Auth JWT Verified -> Server Service Role -> Supabase PostgreSQL)
 // =============================================================================
 
-export async function verifyAdminAccessDb(): Promise<boolean> {
+export async function verifyAdminAccessDetailedDb(): Promise<AdminVerificationResult> {
   try {
     const headers = await getAdminAuthHeaders();
     const res = await fetch('/api/db/admin/verify', { headers, cache: 'no-store' });
-    if (!res.ok) return false;
-    const data = (await res.json()) as { authorized?: boolean };
-    return Boolean(data.authorized);
-  } catch {
-    return false;
+    const text = await res.text();
+    let parsed: Record<string, unknown> = {};
+    try {
+      parsed = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+    } catch {
+      return { authorized: false, reason: `HTTP ${res.status}` };
+    }
+    if (!res.ok) {
+      return {
+        authorized: false,
+        reason: typeof parsed.error === 'string' ? parsed.error : `HTTP ${res.status}`,
+      };
+    }
+    return {
+      authorized: Boolean(parsed.authorized),
+      isSuperAdmin: Boolean(parsed.isSuperAdmin),
+      email: typeof parsed.email === 'string' ? parsed.email : undefined,
+      role: parsed.role as AdminUserRecord['role'] | undefined,
+      permissions: Array.isArray(parsed.permissions)
+        ? (parsed.permissions as AdminPermission[])
+        : [],
+      displayName: typeof parsed.displayName === 'string' ? parsed.displayName : undefined,
+      authUserId: typeof parsed.authUserId === 'string' ? parsed.authUserId : undefined,
+    };
+  } catch (err) {
+    return {
+      authorized: false,
+      reason: err instanceof Error ? err.message : 'Unable to verify administrator session.',
+    };
   }
+}
+
+export async function verifyAdminAccessDb(): Promise<boolean> {
+  const res = await verifyAdminAccessDetailedDb();
+  return res.authorized;
 }
 
 export async function fetchAdminOverviewDb(): Promise<AdminOverviewPayload> {
@@ -447,6 +641,31 @@ export async function fetchApplicationDocumentsDb(
   );
   const data = await parseApiJson<{ documents: ApplicationDocumentRecord[] }>(res);
   return data.documents;
+}
+
+export async function uploadAdminApplicationDocumentDb(
+  applicationId: string,
+  docType: string,
+  file: File
+): Promise<ApplicationDocumentRecord> {
+  const dataUrl = await fileToDataUrl(file);
+  const headers = await getAdminAuthHeaders({ 'Content-Type': 'application/json' });
+  const res = await fetch(
+    `/api/db/admin/applications/${encodeURIComponent(applicationId)}/documents`,
+    {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        docType,
+        fileName: file.name,
+        mimeType: file.type,
+        fileSize: file.size,
+        dataUrl,
+      }),
+    }
+  );
+  const data = await parseApiJson<{ document: ApplicationDocumentRecord }>(res);
+  return data.document;
 }
 
 export async function fetchPrivateDocumentBlobUrlDb(docRecord: ApplicationDocumentRecord): Promise<{
@@ -593,14 +812,16 @@ export async function updateEnquiryStatusDb(
   await parseApiJson<{ ok: boolean }>(res);
 }
 
-export async function saveAdminUserDb(admin: AdminUserRecord): Promise<void> {
+export async function saveAdminUserDb(
+  admin: AdminUserRecord
+): Promise<{ ok: boolean; invited?: boolean; authUserId?: string | null }> {
   const headers = await getAdminAuthHeaders({ 'Content-Type': 'application/json' });
   const res = await fetch('/api/db/admin/admins', {
     method: 'POST',
     headers,
     body: JSON.stringify(admin),
   });
-  await parseApiJson<{ ok: boolean }>(res);
+  return parseApiJson<{ ok: boolean; invited?: boolean; authUserId?: string | null }>(res);
 }
 
 export async function seedDefaultCatalogDb(): Promise<void> {

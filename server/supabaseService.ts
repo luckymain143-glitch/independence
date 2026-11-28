@@ -9,22 +9,24 @@ import {
   DEFAULT_WEBSITE_SETTINGS,
   resolveAuthenticProductImage,
 } from '../src/data/seedData.ts';
-import type {
-  AdminUserRecord,
-  ApplicationDocumentRecord,
-  ApplicationRecord,
-  ApplicationStatus,
-  AuditLogRecord,
-  EnquiryRecord,
-  InvestmentSetting,
-  NotificationLogRecord,
-  OpportunityCategory,
-  Product,
-  ProductCategory,
-  StatusTimelineItem,
-  Territory,
-  TrackingRecord,
-  WebsiteSettings,
+import {
+  DELEGATABLE_ADMIN_PERMISSIONS,
+  type AdminPermission,
+  type AdminUserRecord,
+  type ApplicationDocumentRecord,
+  type ApplicationRecord,
+  type ApplicationStatus,
+  type AuditLogRecord,
+  type EnquiryRecord,
+  type InvestmentSetting,
+  type NotificationLogRecord,
+  type OpportunityCategory,
+  type Product,
+  type ProductCategory,
+  type StatusTimelineItem,
+  type Territory,
+  type TrackingRecord,
+  type WebsiteSettings,
 } from '../src/types/index.ts';
 import type { Database, Json } from '../src/types/supabase.ts';
 
@@ -146,7 +148,7 @@ export async function checkSupabaseHealth(): Promise<SupabaseHealthReport> {
       configured: true,
       connected: true,
       schemaReady: true,
-      rlsVerifiedNote: 'Server service-role verified; public anon access blocked on PII tables via RLS.',
+      rlsVerifiedNote: 'Supabase Auth + server role verification active; anon access blocked on PII tables via RLS.',
       storageBucketReady,
       projectUrl: cfg.url,
       status: 'READY',
@@ -188,13 +190,40 @@ export const ApplicationStatusSchema = z.enum([
   'Rejected',
 ]);
 
-export const UploadedDocSchema = z.object({
-  docType: z.string().min(2).max(100),
-  fileName: z.string().min(1).max(200),
-  mimeType: z.enum(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']),
-  fileSize: z.number().int().positive().max(5 * 1024 * 1024),
-  dataUrl: z.string().min(20).max(7_500_000),
-});
+const SAFE_ID_REGEX = /^[a-zA-Z0-9_-]{4,80}$/;
+
+function assertValidEntityId(id: string, label: string): string {
+  const clean = String(id || '').trim();
+  if (!SAFE_ID_REGEX.test(clean)) {
+    throw new Error(`Invalid ${label} identifier.`);
+  }
+  return clean;
+}
+
+export const UploadedDocSchema = z
+  .object({
+    docType: z.string().trim().min(2).max(100),
+    fileName: z
+      .string()
+      .trim()
+      .min(1)
+      .max(200)
+      .refine((v) => !/[\\/\0]/.test(v), 'File name cannot contain path separators.'),
+    mimeType: z.enum(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']),
+    fileSize: z.number().int().positive().max(5 * 1024 * 1024),
+    dataUrl: z.string().min(20).max(7_500_000).optional(),
+    storagePath: z
+      .string()
+      .regex(
+        /^pending\/up_[a-f0-9]{32}\/doc_[a-zA-Z0-9_]+\.(pdf|jpg|jpeg|png|webp)$/i,
+        'Invalid pending storage path.'
+      )
+      .optional(),
+    uploadProof: z.string().min(20).max(256).optional(),
+  })
+  .refine((d) => Boolean(d.dataUrl || (d.storagePath && d.uploadProof)), {
+    message: 'Document must supply either signed storagePath with uploadProof or valid dataUrl.',
+  });
 
 export const ApplicationSubmitSchema = z.object({
   category: OpportunityCategorySchema,
@@ -226,17 +255,12 @@ export const EnquirySubmitSchema = z.object({
   message: z.string().trim().min(5).max(2000),
 });
 
-function decodeAndVerifyDataUrl(
-  dataUrl: string,
+function verifyBinaryBufferSignature(
+  buf: Buffer,
   mimeType: 'application/pdf' | 'image/jpeg' | 'image/png' | 'image/webp'
-): Buffer {
-  const match = /^data:([^;]+);base64,(.+)$/.exec(dataUrl);
-  if (!match) {
-    throw new Error('Invalid base64 data URL format for uploaded document.');
-  }
-  const buf = Buffer.from(match[2], 'base64');
-  if (buf.length < 4) {
-    throw new Error('Uploaded file payload is empty.');
+): void {
+  if (buf.length < 4 || buf.length > 5 * 1024 * 1024) {
+    throw new Error('Uploaded file payload size is invalid (must be 4 bytes to 5 MB).');
   }
   if (mimeType === 'application/pdf') {
     if (!(buf[0] === 0x25 && buf[1] === 0x50 && buf[2] === 0x44 && buf[3] === 0x46)) {
@@ -261,11 +285,75 @@ function decodeAndVerifyDataUrl(
       throw new Error('Binary signature check failed: invalid WEBP header.');
     }
   }
+}
+
+function decodeAndVerifyDataUrl(
+  dataUrl: string,
+  mimeType: 'application/pdf' | 'image/jpeg' | 'image/png' | 'image/webp'
+): Buffer {
+  const match = /^data:([^;]+);base64,(.+)$/.exec(dataUrl);
+  if (!match) {
+    throw new Error('Invalid base64 data URL format for uploaded document.');
+  }
+  if (match[1].toLowerCase() !== mimeType) {
+    throw new Error('Uploaded file data URL MIME type does not match declared MIME type.');
+  }
+  const buf = Buffer.from(match[2], 'base64');
+  verifyBinaryBufferSignature(buf, mimeType);
   return buf;
 }
 
 function makePgId(prefix: string): string {
   return `${prefix}_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+}
+
+const EPHEMERAL_UPLOAD_PROOF_SECRET = crypto.randomBytes(32).toString('hex');
+
+function getUploadProofSecret(): string {
+  const explicit = (process.env.OTP_CHALLENGE_SECRET || '').trim();
+  if (explicit) return explicit;
+  const serverKey = resolveServerSupabaseSecretKey();
+  if (serverKey) {
+    return crypto
+      .createHmac('sha256', serverKey)
+      .update('independence-fmcg-upload-proof-v1')
+      .digest('hex');
+  }
+  return EPHEMERAL_UPLOAD_PROOF_SECRET;
+}
+
+function signPendingUploadProof(
+  storagePath: string,
+  mimeType: string,
+  fileSize: number,
+  ttlMs = 30 * 60 * 1000
+): string {
+  const exp = Date.now() + ttlMs;
+  const sig = crypto
+    .createHmac('sha256', getUploadProofSecret())
+    .update(`${storagePath}|${mimeType}|${fileSize}|${exp}`)
+    .digest('hex');
+  return `${exp}.${sig}`;
+}
+
+function verifyPendingUploadProof(
+  storagePath: string,
+  mimeType: string,
+  fileSize: number,
+  proof: string | undefined
+): boolean {
+  if (!proof || !proof.includes('.')) return false;
+  const [expStr, sig] = proof.split('.');
+  const exp = Number(expStr);
+  if (!Number.isFinite(exp) || Date.now() > exp) return false;
+  const expected = crypto
+    .createHmac('sha256', getUploadProofSecret())
+    .update(`${storagePath}|${mimeType}|${fileSize}|${exp}`)
+    .digest('hex');
+  const bufA = Buffer.from(sig || '');
+  const bufB = Buffer.from(expected);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
 }
 
 export function generateRefId(category: OpportunityCategory): string {
@@ -421,11 +509,32 @@ export async function getPublicBootstrapPg(): Promise<{
 }> {
   const sb = getSupabaseAdminClient();
   const [wsRes, catRes, prodRes, invRes, terrRes] = await Promise.all([
-    sb.from('website_settings').select('*').eq('id', 'corporate').maybeSingle(),
-    sb.from('product_categories').select('*').eq('active', true).order('sort_order', { ascending: true }),
-    sb.from('products').select('*').eq('status', 'published'),
-    sb.from('investment_settings').select('*'),
-    sb.from('territories').select('id, state, state_type, district, city, pin_code, status, available_categories'),
+    sb
+      .from('website_settings')
+      .select(
+        'id, company_name, tagline, hero_heading, hero_subheading, hero_banner_url, about_intro, vision, mission, objectives, quality_commitment, distribution_strategy, contact_email, contact_phone, whatsapp_number, office_address, faqs, updated_at'
+      )
+      .eq('id', 'corporate')
+      .maybeSingle(),
+    sb
+      .from('product_categories')
+      .select('id, name, slug, description, image_url, sort_order, active, created_at, updated_at')
+      .eq('active', true)
+      .order('sort_order', { ascending: true }),
+    sb
+      .from('products')
+      .select(
+        'id, name, category_id, category_name, description, product_info, pack_sizes, image_url, status, featured, is_sample, created_at, updated_at'
+      )
+      .eq('status', 'published'),
+    sb
+      .from('investment_settings')
+      .select(
+        'opportunity_type, title, summary, initial_investment, security_deposit, initial_stock, infrastructure, warehouse, transportation, other_charges, terms_label, disclaimer, eligibility_points, required_documents, updated_at'
+      ),
+    sb
+      .from('territories')
+      .select('id, state, state_type, district, city, pin_code, status, available_categories, updated_at'),
   ]);
 
   const firstErr =
@@ -470,6 +579,26 @@ export async function submitPartnerApplicationPg(
   const parsed = ApplicationSubmitSchema.parse(input);
   const sb = getSupabaseAdminClient();
 
+  // Verify HMAC upload proofs & data URLs before touching any database table
+  for (const docItem of parsed.documents) {
+    if (docItem.storagePath) {
+      if (
+        !verifyPendingUploadProof(
+          docItem.storagePath,
+          docItem.mimeType,
+          docItem.fileSize,
+          docItem.uploadProof
+        )
+      ) {
+        throw new Error(
+          `Private upload authorization for "${docItem.fileName}" is invalid or expired. Please re-attach the file.`
+        );
+      }
+    } else if (docItem.dataUrl) {
+      decodeAndVerifyDataUrl(docItem.dataUrl, docItem.mimeType);
+    }
+  }
+
   // Prevent accidental duplicate active submission for same mobile, category, and PIN code
   const { data: existingDup, error: dupErr } = await sb
     .from('applications')
@@ -484,7 +613,7 @@ export async function submitPartnerApplicationPg(
   if (dupErr) throw new Error(`Duplicate check failed: ${dupErr.message}`);
   if (existingDup) {
     throw new Error(
-      `DUPLICATE_APPLICATION: An active ${parsed.category} application (${existingDup.application_ref_id}, status: ${existingDup.status}) already exists for this mobile number and PIN code.`
+      `DUPLICATE_APPLICATION: An active ${parsed.category} application already exists for this mobile number and PIN code. Use the Track Application page with mobile verification to view status.`
     );
   }
 
@@ -526,77 +655,193 @@ export async function submitPartnerApplicationPg(
 
   if (appErr) throw new Error(`Failed to save application: ${appErr.message}`);
 
-  // 2. Insert zero-PII Tracking Record & Initial History
-  const { error: trackErr } = await sb.from('tracking_records').insert({
-    tracking_key: trackingKey,
-    application_id: applicationId,
-    application_ref_id: applicationRefId,
-    category: parsed.category,
-    state: parsed.state,
-    district: parsed.district,
-    status: 'Application Submitted',
-    public_remarks: 'Application received and queued for initial screening.',
-    pending_documents: [],
-    timeline: initialTimeline as unknown as Json,
-  });
+  const finalizedBucketPaths: string[] = [];
 
-  if (trackErr) {
-    await sb.from('applications').delete().eq('id', applicationId);
-    throw new Error(`Failed to initialize tracking record: ${trackErr.message}`);
-  }
-
-  const { error: histErr } = await sb.from('application_status_history').insert({
-    id: makePgId('hist'),
-    application_id: applicationId,
-    status: 'Application Submitted',
-    remark: 'Application submitted online by applicant.',
-    changed_by: 'Applicant Portal',
-  });
-  if (histErr) {
-    throw new Error(`Failed to record initial application status history: ${histErr.message}`);
-  }
-
-  // 3. Validate magic bytes & persist private documents
-  for (const docItem of parsed.documents) {
-    const fileBuf = decodeAndVerifyDataUrl(docItem.dataUrl, docItem.mimeType);
-    const docId = makePgId('doc');
-    const safeExt = docItem.fileName.split('.').pop()?.replace(/[^a-zA-Z0-9]/g, '') || 'bin';
-    const storagePath = `applications/${applicationId}/${docId}.${safeExt}`;
-
-    let storedInBucket = false;
-    try {
-      const { error: uploadErr } = await sb.storage
-        .from(PRIVATE_BUCKET)
-        .upload(storagePath, fileBuf, {
-          contentType: docItem.mimeType,
-          upsert: false,
-        });
-      if (!uploadErr) {
-        storedInBucket = true;
-      }
-    } catch {
-      storedInBucket = false;
-    }
-
-    const { error: docErr } = await sb.from('application_documents').insert({
-      id: docId,
+  try {
+    // 2. Insert zero-PII Tracking Record & Initial History
+    const { error: trackErr } = await sb.from('tracking_records').insert({
+      tracking_key: trackingKey,
       application_id: applicationId,
-      doc_type: docItem.docType,
-      file_name: docItem.fileName,
-      mime_type: docItem.mimeType,
-      file_size: docItem.fileSize,
-      storage_provider: storedInBucket ? 'supabase_storage' : 'postgres_private_vault',
-      storage_path: storedInBucket ? storagePath : '',
-      data_url: storedInBucket ? '' : docItem.dataUrl,
-      verified: false,
+      application_ref_id: applicationRefId,
+      category: parsed.category,
+      state: parsed.state,
+      district: parsed.district,
+      status: 'Application Submitted',
+      public_remarks: 'Application received and queued for initial screening.',
+      pending_documents: [],
+      timeline: initialTimeline as unknown as Json,
     });
 
-    if (docErr) {
-      throw new Error(`Failed to store document ${docItem.fileName}: ${docErr.message}`);
+    if (trackErr) {
+      throw new Error(`Failed to initialize tracking record: ${trackErr.message}`);
     }
+
+    const { error: histErr } = await sb.from('application_status_history').insert({
+      id: makePgId('hist'),
+      application_id: applicationId,
+      status: 'Application Submitted',
+      remark: 'Application submitted online by applicant.',
+      changed_by: 'Applicant Portal',
+    });
+    if (histErr) {
+      throw new Error(`Failed to record initial application status history: ${histErr.message}`);
+    }
+
+    // 3. Validate magic bytes & persist private documents
+    for (const docItem of parsed.documents) {
+      const docId = makePgId('doc');
+      const rawExt = docItem.fileName.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || '';
+      const extByMime: Record<string, string> = {
+        'application/pdf': 'pdf',
+        'image/jpeg': 'jpg',
+        'image/png': 'png',
+        'image/webp': 'webp',
+      };
+      const safeExt = ['pdf', 'jpg', 'jpeg', 'png', 'webp'].includes(rawExt)
+        ? rawExt
+        : extByMime[docItem.mimeType] || 'bin';
+      const storagePath = `applications/${applicationId}/${docId}.${safeExt}`;
+
+      let storedInBucket = false;
+      let verifiedByteSize = docItem.fileSize;
+
+      if (docItem.storagePath) {
+        const { data: pendingBlob, error: dlErr } = await sb.storage
+          .from(PRIVATE_BUCKET)
+          .download(docItem.storagePath);
+        if (dlErr || !pendingBlob) {
+          throw new Error(`Uploaded file ${docItem.fileName} could not be verified in private storage.`);
+        }
+        const pendingBuf = Buffer.from(await pendingBlob.arrayBuffer());
+        verifyBinaryBufferSignature(pendingBuf, docItem.mimeType);
+        if (pendingBuf.length !== docItem.fileSize) {
+          throw new Error(
+            `Uploaded file "${docItem.fileName}" byte size does not match authorized upload metadata.`
+          );
+        }
+        verifiedByteSize = pendingBuf.length;
+
+        const { error: moveErr } = await sb.storage
+          .from(PRIVATE_BUCKET)
+          .upload(storagePath, pendingBuf, {
+            contentType: docItem.mimeType,
+            upsert: false,
+          });
+        if (moveErr) {
+          throw new Error(`Failed to finalize private document ${docItem.fileName}: ${moveErr.message}`);
+        }
+        finalizedBucketPaths.push(storagePath);
+        await sb.storage.from(PRIVATE_BUCKET).remove([docItem.storagePath]).catch(() => {});
+        storedInBucket = true;
+      } else if (docItem.dataUrl) {
+        const fileBuf = decodeAndVerifyDataUrl(docItem.dataUrl, docItem.mimeType);
+        if (fileBuf.length !== docItem.fileSize) {
+          throw new Error(
+            `Uploaded file "${docItem.fileName}" byte size does not match declared file size.`
+          );
+        }
+        verifiedByteSize = fileBuf.length;
+        try {
+          const { error: uploadErr } = await sb.storage
+            .from(PRIVATE_BUCKET)
+            .upload(storagePath, fileBuf, {
+              contentType: docItem.mimeType,
+              upsert: false,
+            });
+          if (!uploadErr) {
+            finalizedBucketPaths.push(storagePath);
+            storedInBucket = true;
+          }
+        } catch {
+          storedInBucket = false;
+        }
+      }
+
+      const { error: docErr } = await sb.from('application_documents').insert({
+        id: docId,
+        application_id: applicationId,
+        doc_type: docItem.docType,
+        file_name: docItem.fileName,
+        mime_type: docItem.mimeType,
+        file_size: verifiedByteSize,
+        storage_provider: storedInBucket ? 'supabase_storage' : 'postgres_private_vault',
+        storage_path: storedInBucket ? storagePath : '',
+        data_url: storedInBucket ? '' : docItem.dataUrl || '',
+        verified: false,
+      });
+
+      if (docErr) {
+        throw new Error(`Failed to store document ${docItem.fileName}: ${docErr.message}`);
+      }
+    }
+  } catch (err) {
+    if (finalizedBucketPaths.length > 0) {
+      await sb.storage.from(PRIVATE_BUCKET).remove(finalizedBucketPaths).catch(() => {});
+    }
+    await sb.from('applications').delete().eq('id', applicationId);
+    throw err;
   }
 
+  // Record non-PII submission audit log for administrative accountability
+  await createAuditLogPg(
+    'public_applicant_portal',
+    'PUBLIC_APPLICATION_SUBMITTED',
+    'applications',
+    applicationId,
+    `Submitted ${parsed.category} application ${applicationRefId} for ${parsed.district}, ${parsed.state} (${parsed.pinCode}) with ${parsed.documents.length} private document(s).`
+  ).catch(() => {});
+
   return { applicationRefId, applicationId, trackingKey };
+}
+
+const SignedUploadRequestSchema = z.object({
+  draftId: z.string().regex(/^[a-zA-Z0-9_-]{8,64}$/).optional(),
+  fileName: z
+    .string()
+    .trim()
+    .min(1)
+    .max(200)
+    .refine((v) => !/[\\/\0]/.test(v), 'File name cannot contain path separators.'),
+  mimeType: z.enum(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']),
+  fileSize: z.number().int().positive().max(5 * 1024 * 1024),
+});
+
+export async function createSignedDocumentUploadPg(
+  input: z.infer<typeof SignedUploadRequestSchema>
+): Promise<{ storagePath: string; token: string; signedUrl: string; uploadProof: string }> {
+  const parsed = SignedUploadRequestSchema.parse(input);
+  const sb = getSupabaseAdminClient();
+  const extByMime: Record<string, string> = {
+    'application/pdf': 'pdf',
+    'image/jpeg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp',
+  };
+  const safeExt = extByMime[parsed.mimeType] || 'bin';
+  const docId = makePgId('doc');
+  const randomFolder = `up_${crypto.randomBytes(16).toString('hex')}`;
+  const storagePath = `pending/${randomFolder}/${docId}.${safeExt}`;
+
+  const { data, error } = await sb.storage
+    .from(PRIVATE_BUCKET)
+    .createSignedUploadUrl(storagePath);
+
+  if (error || !data) {
+    throw new Error(error?.message || 'Unable to generate private upload authorization.');
+  }
+
+  const uploadProof = signPendingUploadProof(
+    data.path,
+    parsed.mimeType,
+    parsed.fileSize
+  );
+
+  return {
+    storagePath: data.path,
+    token: data.token,
+    signedUrl: data.signedUrl,
+    uploadProof,
+  };
 }
 
 export async function lookupTrackingRecordPg(
@@ -689,34 +934,127 @@ export async function logNotificationPg(params: {
 // Admin Operations (Requires Server-Verified Admin Authentication)
 // =============================================================================
 
+const DELEGATABLE_PERMISSION_KEYS: AdminPermission[] = DELEGATABLE_ADMIN_PERMISSIONS.map(
+  (p) => p.key
+);
+const DELEGATABLE_PERMISSION_SET = new Set<string>(DELEGATABLE_PERMISSION_KEYS);
+
+export function normalizeAdminPermissions(
+  raw: unknown,
+  role: AdminUserRecord['role']
+): AdminPermission[] {
+  if (role === 'super_admin') {
+    return [...DELEGATABLE_PERMISSION_KEYS];
+  }
+  if (!Array.isArray(raw)) return [];
+  const unique = new Set<AdminPermission>();
+  for (const item of raw) {
+    if (typeof item === 'string' && DELEGATABLE_PERMISSION_SET.has(item)) {
+      unique.add(item as AdminPermission);
+    }
+  }
+  return Array.from(unique);
+}
+
 export async function resolveActiveAdminRolePg(
   email: string,
-  firebaseUid?: string
-): Promise<{ active: boolean; role?: AdminUserRecord['role'] }> {
+  authUserId?: string
+): Promise<{
+  active: boolean;
+  role?: AdminUserRecord['role'];
+  permissions?: AdminPermission[];
+  displayName?: string;
+  adminId?: string;
+}> {
   const cleanEmail = email.trim().toLowerCase();
-  if (cleanEmail === 'luckymain143@gmail.com') {
-    return { active: true, role: 'super_admin' };
+  const cleanUid = (authUserId || '').trim();
+  if (!cleanEmail || !cleanUid || !getSupabaseConfigStatus().configured) {
+    return { active: false };
   }
-  if (!getSupabaseConfigStatus().configured) return { active: false };
   try {
     const sb = getSupabaseAdminClient();
-    const { data, error } = await sb
+    let data: {
+      id: string;
+      active: boolean;
+      role: AdminUserRecord['role'];
+      display_name: string;
+      email: string;
+      auth_user_id: string | null;
+      permissions?: Json;
+    } | null = null;
+
+    const byUid = await sb
       .from('admins')
-      .select('active, role, firebase_uid')
-      .eq('email', cleanEmail)
+      .select('id, active, role, display_name, email, auth_user_id, permissions')
+      .eq('auth_user_id', cleanUid)
       .maybeSingle();
-    if (error || !data || data.active !== true) return { active: false };
-    if (data.firebase_uid && firebaseUid && data.firebase_uid !== firebaseUid) {
+    if (!byUid.error && byUid.data) {
+      data = byUid.data;
+    }
+
+    if (!data) {
+      const byEmail = await sb
+        .from('admins')
+        .select('id, active, role, display_name, email, auth_user_id, permissions')
+        .eq('email', cleanEmail)
+        .maybeSingle();
+      if (!byEmail.error && byEmail.data) {
+        data = byEmail.data;
+      }
+    }
+
+    if (!data || data.active !== true) return { active: false };
+
+    // Prevent secondary super_admin privilege or bootstrap identity mismatch
+    if (data.role === 'super_admin' && data.id !== 'admin_bootstrap_super') {
       return { active: false };
     }
-    return { active: true, role: data.role };
+    if (
+      data.id === 'admin_bootstrap_super' &&
+      (data.role !== 'super_admin' || data.email.trim().toLowerCase() !== 'luckymain143@gmail.com')
+    ) {
+      return { active: false };
+    }
+
+    // Strict verified email match required even when auth_user_id matched
+    if (data.email.trim().toLowerCase() !== cleanEmail) {
+      return { active: false };
+    }
+
+    // Once bound to a UUID, email fallback cannot reassign or hijack another UUID
+    if (data.auth_user_id && data.auth_user_id !== cleanUid) {
+      return { active: false };
+    }
+
+    if (!data.auth_user_id) {
+      const { data: boundRow, error: bindErr } = await sb
+        .from('admins')
+        .update({ auth_user_id: cleanUid })
+        .eq('id', data.id)
+        .is('auth_user_id', null)
+        .select('auth_user_id')
+        .maybeSingle();
+      if (bindErr || !boundRow || boundRow.auth_user_id !== cleanUid) {
+        return { active: false };
+      }
+    }
+
+    const permissions = normalizeAdminPermissions(data.permissions, data.role);
+
+    return {
+      active: true,
+      role: data.role,
+      permissions,
+      displayName: data.display_name,
+      adminId: data.id,
+    };
   } catch {
     return { active: false };
   }
 }
 
-export async function isEmailActiveAdminPg(email: string, firebaseUid?: string): Promise<boolean> {
-  const res = await resolveActiveAdminRolePg(email, firebaseUid);
+export async function isEmailActiveAdminPg(email: string, authUserId?: string): Promise<boolean> {
+  const res = await resolveActiveAdminRolePg(email, authUserId);
   return res.active;
 }
 
@@ -738,7 +1076,23 @@ export async function createAuditLogPg(
   });
 }
 
-export async function getAdminOverviewPg(): Promise<{
+function redactApplicationPii(app: ApplicationRecord): ApplicationRecord {
+  return {
+    ...app,
+    applicantName: 'Restricted (Super Admin Only)',
+    mobile: 'Restricted',
+    email: 'Restricted',
+    businessDetails: {},
+    internalRemarks: '',
+    trackingKey: '',
+  };
+}
+
+export async function getAdminOverviewPg(
+  callerRole: AdminUserRecord['role'],
+  callerPermissions: AdminPermission[] = [],
+  callerAdminId = ''
+): Promise<{
   applications: ApplicationRecord[];
   products: Product[];
   categories: ProductCategory[];
@@ -749,62 +1103,221 @@ export async function getAdminOverviewPg(): Promise<{
   auditLogs: AuditLogRecord[];
 }> {
   const sb = getSupabaseAdminClient();
-  const [appsRes, prodRes, catRes, terrRes, enqRes, admRes, notifRes, audRes] = await Promise.all([
-    sb.from('applications').select('*').order('submitted_at', { ascending: false }),
-    sb.from('products').select('*').order('created_at', { ascending: false }),
-    sb.from('product_categories').select('*').order('sort_order', { ascending: true }),
-    sb.from('territories').select('*').order('state', { ascending: true }),
-    sb.from('enquiries').select('*').order('created_at', { ascending: false }),
-    sb.from('admins').select('*').order('created_at', { ascending: true }),
-    sb.from('notifications').select('*').order('created_at', { ascending: false }).limit(100),
-    sb.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(100),
-  ]);
+  const isSuper = callerRole === 'super_admin' && callerAdminId === 'admin_bootstrap_super';
+  const permSet = new Set<AdminPermission>(callerPermissions);
 
-  const adminErr =
-    appsRes.error ||
-    prodRes.error ||
-    catRes.error ||
-    terrRes.error ||
-    enqRes.error ||
-    admRes.error ||
-    notifRes.error ||
-    audRes.error;
-  if (adminErr) throw new Error(adminErr.message);
+  const canSeeApplications = isSuper || permSet.has('view_applications');
+  const canSeeCatalogAdmin = isSuper;
+  const canSeeTerritories = isSuper || permSet.has('view_territories');
+  const canSeeEnquiries = isSuper || permSet.has('view_enquiries');
+  const canSeeNotifications = isSuper || permSet.has('view_notifications');
+  const canSeeAdminsAndAudit = isSuper;
 
-  return {
-    applications: (appsRes.data || []).map(mapApplication),
-    products: (prodRes.data || []).map(mapProduct),
-    categories: (catRes.data || []).map(mapCategory),
-    territories: (terrRes.data || []).map(mapTerritory),
-    enquiries: (enqRes.data || []).map((e) => ({
+  const fetchApplications = async (): Promise<ApplicationRecord[]> => {
+    if (!canSeeApplications) return [];
+    if (isSuper) {
+      const { data, error } = await sb
+        .from('applications')
+        .select('*')
+        .order('submitted_at', { ascending: false });
+      if (error) throw new Error(error.message);
+      return (data || []).map(mapApplication);
+    }
+    const { data, error } = await sb
+      .from('applications')
+      .select(
+        'id, application_ref_id, category, state, district, city, pin_code, preferred_territory, status, public_remarks, pending_documents, document_count, submitted_at, updated_at'
+      )
+      .order('submitted_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data || []).map((row) => ({
+      id: row.id,
+      applicationRefId: row.application_ref_id,
+      category: row.category,
+      applicantName: 'Restricted (Super Admin Only)',
+      mobile: 'Restricted',
+      email: 'Restricted',
+      state: row.state,
+      district: row.district,
+      city: row.city,
+      pinCode: row.pin_code,
+      preferredTerritory: row.preferred_territory,
+      businessDetails: {},
+      status: row.status,
+      internalRemarks: '',
+      publicRemarks: row.public_remarks || '',
+      pendingDocuments: Array.isArray(row.pending_documents)
+        ? (row.pending_documents as string[])
+        : [],
+      documentCount: row.document_count,
+      trackingKey: '',
+      submittedAt: row.submitted_at,
+      updatedAt: row.updated_at,
+    }));
+  };
+
+  const fetchTerritories = async (): Promise<Territory[]> => {
+    if (!canSeeTerritories) return [];
+    if (isSuper) {
+      const { data, error } = await sb
+        .from('territories')
+        .select(
+          'id, state, state_type, district, city, pin_code, status, available_categories, allocated_partner, updated_at'
+        )
+        .order('state', { ascending: true });
+      if (error) throw new Error(error.message);
+      return (data || []).map((t) => ({
+        id: t.id,
+        state: t.state,
+        stateType: t.state_type,
+        district: t.district,
+        city: t.city,
+        pinCode: t.pin_code,
+        status: t.status,
+        availableCategories: Array.isArray(t.available_categories)
+          ? (t.available_categories as OpportunityCategory[])
+          : [],
+        allocatedPartner: t.allocated_partner || '',
+      }));
+    }
+    const { data, error } = await sb
+      .from('territories')
+      .select(
+        'id, state, state_type, district, city, pin_code, status, available_categories, updated_at'
+      )
+      .order('state', { ascending: true });
+    if (error) throw new Error(error.message);
+    return (data || []).map((t) => ({
+      id: t.id,
+      state: t.state,
+      stateType: t.state_type,
+      district: t.district,
+      city: t.city,
+      pinCode: t.pin_code,
+      status: t.status,
+      availableCategories: Array.isArray(t.available_categories)
+        ? (t.available_categories as OpportunityCategory[])
+        : [],
+      allocatedPartner: '',
+    }));
+  };
+
+  const fetchEnquiries = async (): Promise<EnquiryRecord[]> => {
+    if (!canSeeEnquiries) return [];
+    if (isSuper) {
+      const { data, error } = await sb
+        .from('enquiries')
+        .select('id, name, mobile, email, enquiry_type, state, message, status, created_at')
+        .order('created_at', { ascending: false });
+      if (error) throw new Error(error.message);
+      return (data || []).map((e) => ({
+        id: e.id,
+        name: e.name,
+        mobile: e.mobile,
+        email: e.email,
+        enquiryType: e.enquiry_type,
+        state: e.state || '',
+        message: e.message,
+        status: e.status,
+        createdAt: e.created_at,
+      }));
+    }
+    const { data, error } = await sb
+      .from('enquiries')
+      .select('id, enquiry_type, state, message, status, created_at')
+      .order('created_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data || []).map((e) => ({
       id: e.id,
-      name: e.name,
-      mobile: e.mobile,
-      email: e.email,
+      name: 'Restricted (Super Admin Only)',
+      mobile: 'Restricted',
+      email: 'Restricted',
       enquiryType: e.enquiry_type,
       state: e.state || '',
       message: e.message,
       status: e.status,
       createdAt: e.created_at,
-    })),
-    admins: (admRes.data || []).map((a) => ({
-      id: a.id,
-      uid: a.firebase_uid || a.id,
-      email: a.email,
-      displayName: a.display_name,
-      role: a.role,
-      active: a.active,
-    })),
-    notifications: (notifRes.data || []).map((n) => ({
+    }));
+  };
+
+  const fetchNotifications = async (): Promise<NotificationLogRecord[]> => {
+    if (!canSeeNotifications) return [];
+    if (isSuper) {
+      const { data, error } = await sb
+        .from('notifications')
+        .select('id, channel, recipient_masked, event_type, application_ref_id, status, detail, created_at')
+        .order('created_at', { ascending: false })
+        .limit(100);
+      if (error) throw new Error(error.message);
+      return (data || []).map((n) => ({
+        id: n.id,
+        channel: n.channel,
+        recipientMasked: n.recipient_masked,
+        eventType: n.event_type,
+        applicationRefId: n.application_ref_id || '',
+        status: n.status,
+        detail: n.detail || '',
+        createdAt: n.created_at,
+      }));
+    }
+    const { data, error } = await sb
+      .from('notifications')
+      .select('id, channel, recipient_masked, event_type, application_ref_id, status, created_at')
+      .order('created_at', { ascending: false })
+      .limit(100);
+    if (error) throw new Error(error.message);
+    return (data || []).map((n) => ({
       id: n.id,
       channel: n.channel,
       recipientMasked: n.recipient_masked,
       eventType: n.event_type,
       applicationRefId: n.application_ref_id || '',
       status: n.status,
-      detail: n.detail || '',
+      detail: '',
       createdAt: n.created_at,
+    }));
+  };
+
+  const [applications, prodRes, catRes, territories, enquiries, admRes, notifications, audRes] =
+    await Promise.all([
+      fetchApplications(),
+      canSeeCatalogAdmin
+        ? sb.from('products').select('*').order('created_at', { ascending: false })
+        : Promise.resolve({ data: [], error: null }),
+      canSeeCatalogAdmin
+        ? sb.from('product_categories').select('*').order('sort_order', { ascending: true })
+        : Promise.resolve({ data: [], error: null }),
+      fetchTerritories(),
+      fetchEnquiries(),
+      canSeeAdminsAndAudit
+        ? sb.from('admins').select('*').order('created_at', { ascending: true })
+        : Promise.resolve({ data: [], error: null }),
+      fetchNotifications(),
+      canSeeAdminsAndAudit
+        ? sb.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(100)
+        : Promise.resolve({ data: [], error: null }),
+    ]);
+
+  const adminErr = prodRes.error || catRes.error || admRes.error || audRes.error;
+  if (adminErr) throw new Error(adminErr.message);
+
+  return {
+    applications,
+    products: (prodRes.data || []).map(mapProduct),
+    categories: (catRes.data || []).map(mapCategory),
+    territories,
+    enquiries,
+    admins: (admRes.data || []).map((a) => ({
+      id: a.id,
+      uid: a.auth_user_id || a.id,
+      authUserId: a.auth_user_id,
+      email: a.email,
+      displayName: a.display_name,
+      role: a.role,
+      active: a.active,
+      permissions: normalizeAdminPermissions(a.permissions, a.role),
     })),
+    notifications,
     auditLogs: (audRes.data || []).map((l) => ({
       id: l.id,
       actorEmail: l.actor_email,
@@ -818,13 +1331,37 @@ export async function getAdminOverviewPg(): Promise<{
 }
 
 export async function getApplicationDocumentsPg(
-  applicationId: string
+  applicationId: string,
+  isSuperAdmin = false
 ): Promise<ApplicationDocumentRecord[]> {
+  const cleanAppId = assertValidEntityId(applicationId, 'application');
   const sb = getSupabaseAdminClient();
+  if (isSuperAdmin) {
+    const { data, error } = await sb
+      .from('application_documents')
+      .select(
+        'id, application_id, doc_type, file_name, mime_type, file_size, storage_provider, verified, uploaded_at'
+      )
+      .eq('application_id', cleanAppId);
+
+    if (error) throw new Error(error.message);
+    return (data || []).map((d) => ({
+      id: d.id,
+      applicationId: d.application_id,
+      docType: d.doc_type,
+      fileName: d.file_name,
+      mimeType: d.mime_type,
+      fileSize: d.file_size,
+      storageProvider: d.storage_provider,
+      verified: d.verified,
+      uploadedAt: d.uploaded_at,
+    }));
+  }
+
   const { data, error } = await sb
     .from('application_documents')
-    .select('id, application_id, doc_type, file_name, mime_type, file_size, storage_provider, storage_path, verified, uploaded_at')
-    .eq('application_id', applicationId);
+    .select('id, application_id, doc_type, file_name, mime_type, file_size, verified, uploaded_at')
+    .eq('application_id', cleanAppId);
 
   if (error) throw new Error(error.message);
   return (data || []).map((d) => ({
@@ -834,8 +1371,6 @@ export async function getApplicationDocumentsPg(
     fileName: d.file_name,
     mimeType: d.mime_type,
     fileSize: d.file_size,
-    storageProvider: d.storage_provider,
-    storagePath: d.storage_path || undefined,
     verified: d.verified,
     uploadedAt: d.uploaded_at,
   }));
@@ -846,15 +1381,16 @@ export async function downloadPrivateDocumentBytesPg(docId: string): Promise<{
   mimeType: string;
   fileName: string;
 }> {
+  const cleanDocId = assertValidEntityId(docId, 'document');
   const sb = getSupabaseAdminClient();
   const { data, error } = await sb
     .from('application_documents')
     .select('*')
-    .eq('id', docId)
+    .eq('id', cleanDocId)
     .maybeSingle();
 
   if (error) throw new Error(error.message);
-  if (!data) throw new Error('Private document record not found.');
+  if (!data) throw new Error('DOCUMENT_NOT_FOUND: Private document record not found.');
 
   if (data.storage_provider === 'supabase_storage' && data.storage_path) {
     const { data: blob, error: dlErr } = await sb.storage
@@ -889,21 +1425,156 @@ export async function verifyApplicationDocumentPg(
   verified: boolean,
   actorEmail: string
 ): Promise<void> {
+  const cleanAppId = assertValidEntityId(applicationId, 'application');
+  const cleanDocId = assertValidEntityId(docId, 'document');
   const sb = getSupabaseAdminClient();
-  const { error } = await sb
+  const { data: updatedDoc, error } = await sb
     .from('application_documents')
     .update({ verified })
-    .eq('id', docId)
-    .eq('application_id', applicationId);
+    .eq('id', cleanDocId)
+    .eq('application_id', cleanAppId)
+    .select('id')
+    .maybeSingle();
 
   if (error) throw new Error(error.message);
+  if (!updatedDoc) {
+    throw new Error('DOCUMENT_NOT_FOUND: Target document does not belong to this application.');
+  }
   await createAuditLogPg(
     actorEmail,
     verified ? 'VERIFY_DOCUMENT' : 'UNVERIFY_DOCUMENT',
     'application_document',
-    docId,
-    `${verified ? 'Verified' : 'Marked unverified'} document ${docId} on application ${applicationId}`
+    cleanDocId,
+    `${verified ? 'Verified' : 'Marked unverified'} document ${cleanDocId} on application ${cleanAppId}`
   );
+}
+
+const AdminUploadDocSchema = z.object({
+  docType: z.string().trim().min(2).max(100),
+  fileName: z
+    .string()
+    .trim()
+    .min(1)
+    .max(200)
+    .refine((v) => !/[\\/\0]/.test(v), 'File name cannot contain path separators.'),
+  mimeType: z.enum(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']),
+  fileSize: z.number().int().positive().max(5 * 1024 * 1024),
+  dataUrl: z.string().min(20).max(7_500_000),
+});
+
+export async function uploadAdminApplicationDocumentPg(params: {
+  applicationId: string;
+  docType: string;
+  fileName: string;
+  mimeType: 'application/pdf' | 'image/jpeg' | 'image/png' | 'image/webp';
+  fileSize: number;
+  dataUrl: string;
+  actorEmail: string;
+  isSuperAdmin?: boolean;
+}): Promise<ApplicationDocumentRecord> {
+  const cleanAppId = assertValidEntityId(params.applicationId, 'application');
+  const parsed = AdminUploadDocSchema.parse(params);
+  const sb = getSupabaseAdminClient();
+
+  const { data: appRow, error: appErr } = await sb
+    .from('applications')
+    .select('id, document_count')
+    .eq('id', cleanAppId)
+    .maybeSingle();
+
+  if (appErr) throw new Error(appErr.message);
+  if (!appRow) throw new Error('Target application record not found.');
+  if ((appRow.document_count || 0) >= 15) {
+    throw new Error('Maximum 15 documents per application reached.');
+  }
+
+  const fileBuf = decodeAndVerifyDataUrl(parsed.dataUrl, parsed.mimeType);
+  if (fileBuf.length !== parsed.fileSize) {
+    throw new Error('Uploaded document byte size does not match declared file size.');
+  }
+  const docId = makePgId('doc');
+  const extByMime: Record<string, string> = {
+    'application/pdf': 'pdf',
+    'image/jpeg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp',
+  };
+  const safeExt = extByMime[parsed.mimeType] || 'bin';
+  const storagePath = `applications/${cleanAppId}/${docId}.${safeExt}`;
+
+  const { error: uploadErr } = await sb.storage
+    .from(PRIVATE_BUCKET)
+    .upload(storagePath, fileBuf, {
+      contentType: parsed.mimeType,
+      upsert: false,
+    });
+
+  if (uploadErr) {
+    throw new Error(`Private bucket upload failed: ${uploadErr.message}`);
+  }
+
+  const initialVerified = Boolean(params.isSuperAdmin);
+  const { data: inserted, error: docErr } = await sb
+    .from('application_documents')
+    .insert({
+      id: docId,
+      application_id: cleanAppId,
+      doc_type: parsed.docType,
+      file_name: parsed.fileName,
+      mime_type: parsed.mimeType,
+      file_size: fileBuf.length,
+      storage_provider: 'supabase_storage',
+      storage_path: storagePath,
+      data_url: '',
+      verified: initialVerified,
+    })
+    .select(
+      'id, application_id, doc_type, file_name, mime_type, file_size, storage_provider, verified, uploaded_at'
+    )
+    .single();
+
+  if (docErr || !inserted) {
+    await sb.storage.from(PRIVATE_BUCKET).remove([storagePath]).catch(() => {});
+    throw new Error(docErr?.message || 'Unable to record uploaded document metadata.');
+  }
+
+  await sb
+    .from('applications')
+    .update({ document_count: (appRow.document_count || 0) + 1 })
+    .eq('id', cleanAppId);
+
+  await createAuditLogPg(
+    params.actorEmail,
+    'UPLOAD_APPLICATION_DOCUMENT',
+    'application_document',
+    docId,
+    `Uploaded admin document (${parsed.docType}, verified=${initialVerified}) to ${cleanAppId}`
+  );
+
+  if (!params.isSuperAdmin) {
+    return {
+      id: inserted.id,
+      applicationId: inserted.application_id,
+      docType: inserted.doc_type,
+      fileName: inserted.file_name,
+      mimeType: inserted.mime_type,
+      fileSize: inserted.file_size,
+      verified: inserted.verified,
+      uploadedAt: inserted.uploaded_at,
+    };
+  }
+
+  return {
+    id: inserted.id,
+    applicationId: inserted.application_id,
+    docType: inserted.doc_type,
+    fileName: inserted.file_name,
+    mimeType: inserted.mime_type,
+    fileSize: inserted.file_size,
+    storageProvider: inserted.storage_provider,
+    verified: inserted.verified,
+    uploadedAt: inserted.uploaded_at,
+  };
 }
 
 export async function updateApplicationWorkflowPg(params: {
@@ -913,12 +1584,25 @@ export async function updateApplicationWorkflowPg(params: {
   internalRemarks: string;
   pendingDocuments: string[];
   actorEmail: string;
-}): Promise<ApplicationRecord> {
+  isSuperAdmin?: boolean;
+}): Promise<{
+  application: ApplicationRecord;
+  notificationContext: {
+    applicationRefId: string;
+    email: string;
+    mobile: string;
+    applicantName: string;
+    category: OpportunityCategory;
+    publicRemarks: string;
+  };
+}> {
+  const cleanAppId = assertValidEntityId(params.applicationId, 'application');
   const sb = getSupabaseAdminClient();
+  const isSuper = Boolean(params.isSuperAdmin);
   const { data: appRow, error: fetchErr } = await sb
     .from('applications')
     .select('*')
-    .eq('id', params.applicationId)
+    .eq('id', cleanAppId)
     .maybeSingle();
 
   if (fetchErr) throw new Error(fetchErr.message);
@@ -944,15 +1628,19 @@ export async function updateApplicationWorkflowPg(params: {
     },
   ].slice(-30);
 
+  const updatePayload: Database['public']['Tables']['applications']['Update'] = {
+    status: params.newStatus,
+    public_remarks: params.publicRemarks.trim(),
+    pending_documents: params.pendingDocuments as unknown as Json,
+  };
+  if (isSuper) {
+    updatePayload.internal_remarks = params.internalRemarks.trim();
+  }
+
   const { data: updatedApp, error: updErr } = await sb
     .from('applications')
-    .update({
-      status: params.newStatus,
-      public_remarks: params.publicRemarks.trim(),
-      internal_remarks: params.internalRemarks.trim(),
-      pending_documents: params.pendingDocuments as unknown as Json,
-    })
-    .eq('id', params.applicationId)
+    .update(updatePayload)
+    .eq('id', cleanAppId)
     .select('*')
     .single();
 
@@ -974,11 +1662,11 @@ export async function updateApplicationWorkflowPg(params: {
 
   const { error: histErr } = await sb.from('application_status_history').insert({
     id: makePgId('hist'),
-    application_id: params.applicationId,
+    application_id: cleanAppId,
     status: params.newStatus,
     remark:
       params.publicRemarks.trim() ||
-      params.internalRemarks.trim() ||
+      (isSuper ? params.internalRemarks.trim() : '') ||
       `Updated status to ${params.newStatus}`,
     changed_by: params.actorEmail,
   });
@@ -991,11 +1679,22 @@ export async function updateApplicationWorkflowPg(params: {
     params.actorEmail,
     'UPDATE_APPLICATION_STATUS',
     'applications',
-    params.applicationId,
+    cleanAppId,
     `${appRow.application_ref_id} moved to ${params.newStatus}`
   );
 
-  return mapApplication(updatedApp);
+  const fullMapped = mapApplication(updatedApp);
+  return {
+    application: isSuper ? fullMapped : redactApplicationPii(fullMapped),
+    notificationContext: {
+      applicationRefId: updatedApp.application_ref_id,
+      email: updatedApp.email,
+      mobile: updatedApp.mobile,
+      applicantName: updatedApp.applicant_name,
+      category: updatedApp.category,
+      publicRemarks: updatedApp.public_remarks || '',
+    },
+  };
 }
 
 const ProductUpsertSchema = z.object({
@@ -1214,60 +1913,148 @@ export async function updateEnquiryStatusPg(
   status: EnquiryRecord['status'],
   actorEmail: string
 ): Promise<void> {
+  const cleanId = assertValidEntityId(id, 'enquiry');
   const validStatus = EnquiryStatusSchema.parse(status);
   const sb = getSupabaseAdminClient();
-  const { error } = await sb.from('enquiries').update({ status: validStatus }).eq('id', id);
+  const { data: updatedEnq, error } = await sb
+    .from('enquiries')
+    .update({ status: validStatus })
+    .eq('id', cleanId)
+    .select('id')
+    .maybeSingle();
   if (error) throw new Error(error.message);
+  if (!updatedEnq) {
+    throw new Error('ENQUIRY_NOT_FOUND: Target enquiry record was not found.');
+  }
   await createAuditLogPg(
     actorEmail,
     'UPDATE_ENQUIRY_STATUS',
     'enquiries',
-    id,
-    `Marked enquiry ${id} as ${validStatus}`
+    cleanId,
+    `Marked enquiry ${cleanId} as ${validStatus}`
   );
 }
 
+const AdminPermissionSchema = z.enum([
+  'view_applications',
+  'update_application_workflow',
+  'view_documents',
+  'upload_documents',
+  'view_enquiries',
+  'update_enquiries',
+  'view_territories',
+  'view_notifications',
+]);
+
 const AdminUpsertSchema = z.object({
-  uid: z.string().trim().min(6).max(128),
+  id: z.string().max(128).optional().default(''),
+  uid: z.string().max(128).optional().default(''),
+  authUserId: z.string().uuid().optional().nullable(),
   email: z.string().trim().email().max(160),
   displayName: z.string().trim().min(2).max(120),
   role: z.enum(['super_admin', 'operations_admin', 'territory_manager', 'reviewer']),
   active: z.boolean(),
+  permissions: z.array(AdminPermissionSchema).optional().default([]),
+  inviteViaEmail: z.boolean().optional().default(false),
 });
 
 export async function upsertAdminUserPg(
   admin: AdminUserRecord,
-  actorEmail: string
-): Promise<void> {
+  actorEmail: string,
+  redirectTo?: string
+): Promise<{ invited?: boolean; authUserId?: string | null }> {
   const parsed = AdminUpsertSchema.parse(admin);
   const cleanEmail = parsed.email.toLowerCase();
   if (cleanEmail === 'luckymain143@gmail.com') {
     throw new Error('Cannot overwrite or deactivate the primary bootstrapped super-admin.');
   }
-  const sb = getSupabaseAdminClient();
-  const id = parsed.uid.replace(/[^a-zA-Z0-9_-]/g, '');
-  if (!id || id === 'admin_bootstrap_super') {
-    throw new Error('Invalid administrator Firebase UID.');
+  if (parsed.role === 'super_admin') {
+    throw new Error(
+      'Super Admin must remain the sole highest-authority administrator. Assign Operations Admin, Territory Manager, or Reviewer with explicit restricted permissions.'
+    );
   }
+
+  const sb = getSupabaseAdminClient();
+  const { data: existingAdmin } = await sb
+    .from('admins')
+    .select('id, auth_user_id')
+    .eq('email', cleanEmail)
+    .maybeSingle();
+
+  if (existingAdmin?.id === 'admin_bootstrap_super') {
+    throw new Error('Cannot overwrite or deactivate the primary bootstrapped super-admin.');
+  }
+
+  let resolvedAuthUuid: string | null = existingAdmin?.auth_user_id || null;
+  let invited = false;
+
+  if (!resolvedAuthUuid) {
+    const requestedUid =
+      parsed.authUserId ||
+      (parsed.uid && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(parsed.uid.trim())
+        ? parsed.uid.trim()
+        : null);
+
+    try {
+      const { data: listData } = await sb.auth.admin.listUsers({ page: 1, perPage: 200 });
+      const matched = listData?.users?.find((u) => u.email?.toLowerCase() === cleanEmail);
+      if (matched) {
+        const bannedUntil = (matched as { banned_until?: string | null }).banned_until;
+        const isBanned = Boolean(bannedUntil && new Date(bannedUntil).getTime() > Date.now());
+        if (matched.email_confirmed_at && !isBanned && (!requestedUid || requestedUid === matched.id)) {
+          resolvedAuthUuid = matched.id;
+        }
+      } else if (parsed.inviteViaEmail && parsed.active) {
+        const { error: inviteErr } = await sb.auth.admin.inviteUserByEmail(
+          cleanEmail,
+          redirectTo ? { redirectTo } : undefined
+        );
+        if (!inviteErr) {
+          // Leave auth_user_id null until invited user confirms email & signs in
+          invited = true;
+        }
+      }
+    } catch {
+      // Non-fatal; UUID auto-links upon confirmed verified sign-in
+    }
+  }
+
+  const candidateId = (
+    existingAdmin?.id ||
+    parsed.id ||
+    makePgId('adm')
+  ).replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!candidateId || candidateId === 'admin_bootstrap_super') {
+    throw new Error('Invalid administrator record identifier.');
+  }
+
+  const sanitizedPermissions = normalizeAdminPermissions(parsed.permissions, parsed.role);
+
   const { error } = await sb.from('admins').upsert(
     {
-      id,
-      firebase_uid: parsed.uid,
+      id: candidateId,
+      auth_user_id: resolvedAuthUuid,
       email: cleanEmail,
       display_name: parsed.displayName,
       role: parsed.role,
       active: parsed.active,
+      permissions: sanitizedPermissions as unknown as Json,
     },
     { onConflict: 'email' }
   );
   if (error) throw new Error(error.message);
+
   await createAuditLogPg(
     actorEmail,
     'UPSERT_ADMIN_USER',
     'admins',
-    id,
-    `Configured admin ${cleanEmail} (${parsed.role}, ${parsed.active ? 'active' : 'inactive'})`
+    candidateId,
+    `Configured admin ${cleanEmail} (${parsed.role}, ${parsed.active ? 'active' : 'inactive'}, permissions: [${sanitizedPermissions.join(', ')}]${
+      invited ? ', Supabase invite sent' : ''
+    })`
   );
+
+  return { invited, authUserId: resolvedAuthUuid };
 }
 
 export async function seedDefaultCatalogPg(actorEmail: string): Promise<void> {

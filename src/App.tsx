@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
+import type { User } from '@supabase/supabase-js';
 import { AboutView } from './components/AboutView';
 import { AdminDashboardView } from './components/AdminDashboardView';
 import { ContactView } from './components/ContactView';
@@ -18,7 +18,7 @@ import {
   DEFAULT_SAMPLE_PRODUCTS,
   DEFAULT_WEBSITE_SETTINGS,
 } from './data/seedData';
-import { auth } from './lib/firebase';
+import { getSupabaseBrowserClient } from './lib/supabase';
 import { fetchPublicBootstrap } from './services/databaseService';
 import type {
   InvestmentSetting,
@@ -54,6 +54,9 @@ export default function App() {
     resolvePathToRoute(window.location.pathname)
   );
   const [user, setUser] = useState<User | null>(null);
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState<boolean>(() =>
+    window.location.hash.includes('type=recovery') || window.location.search.includes('type=recovery')
+  );
   const [initialTrackRefId, setInitialTrackRefId] = useState('');
   const [initialProductCategory, setInitialProductCategory] = useState('all');
 
@@ -75,15 +78,34 @@ export default function App() {
 
   useEffect(() => {
     void loadPublicData();
-    const unsub = onAuthStateChanged(auth, (nextUser) => {
-      setUser(nextUser);
-    });
+    const sb = getSupabaseBrowserClient();
+    let unsubscribeAuth = () => {};
+
+    if (sb) {
+      void sb.auth.getSession().then(({ data }) => {
+        setUser(data.session?.user ?? null);
+      });
+      const { data: authListener } = sb.auth.onAuthStateChange((event, session) => {
+        setUser(session?.user ?? null);
+        if (event === 'PASSWORD_RECOVERY') {
+          setIsPasswordRecovery(true);
+          if (window.location.pathname !== '/admin') {
+            window.history.pushState({}, '', '/admin');
+            setRoute('/admin');
+          }
+        } else if (event === 'SIGNED_OUT') {
+          setIsPasswordRecovery(false);
+        }
+      });
+      unsubscribeAuth = () => authListener.subscription.unsubscribe();
+    }
+
     const onPopState = () => {
       setRoute(resolvePathToRoute(window.location.pathname));
     };
     window.addEventListener('popstate', onPopState);
     return () => {
-      unsub();
+      unsubscribeAuth();
       window.removeEventListener('popstate', onPopState);
     };
   }, [loadPublicData]);
@@ -174,6 +196,8 @@ export default function App() {
         return (
           <AdminDashboardView
             user={user}
+            isPasswordRecovery={isPasswordRecovery}
+            onClearPasswordRecovery={() => setIsPasswordRecovery(false)}
             settings={settings}
             categories={categories}
             products={products}

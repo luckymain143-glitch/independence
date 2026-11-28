@@ -38,31 +38,37 @@ export interface Database {
       admins: {
         Row: {
           id: string;
+          auth_user_id: string | null;
           firebase_uid: string | null;
           email: string;
           display_name: string;
           role: AdminRolePg;
           active: boolean;
+          permissions: Json;
           created_at: string;
           updated_at: string;
         };
         Insert: {
           id: string;
+          auth_user_id?: string | null;
           firebase_uid?: string | null;
           email: string;
           display_name: string;
           role?: AdminRolePg;
           active?: boolean;
+          permissions?: Json;
           created_at?: string;
           updated_at?: string;
         };
         Update: {
           id?: string;
+          auth_user_id?: string | null;
           firebase_uid?: string | null;
           email?: string;
           display_name?: string;
           role?: AdminRolePg;
           active?: boolean;
+          permissions?: Json;
           created_at?: string;
           updated_at?: string;
         };

@@ -121,29 +121,23 @@ export const OpportunityApplicationView: React.FC<OpportunityApplicationViewProp
       return;
     }
 
-    if (file.size > 550 * 1024) {
+    if (file.size > 5 * 1024 * 1024) {
       setDocUploadError(
-        `File "${file.name}" exceeds the 550 KB per-document limit. Please compress and retry.`
+        `File "${file.name}" exceeds the 5 MB per-document limit. Please compress and retry.`
       );
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = String(reader.result || '');
-      setDocuments((prev) => [
-        ...prev.filter((d) => d.docType !== docType),
-        {
-          docType,
-          fileName: file.name,
-          mimeType: file.type as UploadedDocumentInput['mimeType'],
-          fileSize: file.size,
-          dataUrl,
-          file,
-        },
-      ]);
-    };
-    reader.readAsDataURL(file);
+    setDocuments((prev) => [
+      ...prev.filter((d) => d.docType !== docType),
+      {
+        docType,
+        fileName: file.name,
+        mimeType: file.type as UploadedDocumentInput['mimeType'],
+        fileSize: file.size,
+        file,
+      },
+    ]);
   };
 
   const removeDocument = (docType: string) => {
@@ -934,7 +928,7 @@ export const OpportunityApplicationView: React.FC<OpportunityApplicationViewProp
           <div className="space-y-4">
             <div className="border-b border-slate-100 pb-2">
               <h3 className="text-sm font-bold text-[#0F2447]">
-                4. Private Document Upload (PDF, JPG, PNG, WEBP · Max 550 KB each)
+                4. Private Document Upload (PDF, JPG, PNG, WEBP · Max 5 MB each)
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
                 Uploaded documents are stored privately and accessible exclusively to authorized
