@@ -190,8 +190,16 @@ function attachAdminLocals(
   res.locals.adminDisplayName = check.displayName;
 }
 
-function isVerifiedBootstrapSuperAdmin(check: { role?: AdminRole; adminId?: string }): boolean {
-  return check.role === 'super_admin' && check.adminId === 'admin_bootstrap_super';
+function isVerifiedBootstrapSuperAdmin(check: {
+  role?: AdminRole;
+  adminId?: string;
+  email?: string;
+}): boolean {
+  return (
+    check.role === 'super_admin' &&
+    check.adminId === 'admin_bootstrap_super' &&
+    String(check.email || '').trim().toLowerCase() === 'luckymain143@gmail.com'
+  );
 }
 
 async function requireAdmin(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -583,6 +591,7 @@ export function createApiApp(): express.Express {
       isSuperAdmin: isVerifiedBootstrapSuperAdmin({
         role: res.locals.adminRole,
         adminId: res.locals.adminId,
+        email: res.locals.adminEmail,
       }),
       email: res.locals.adminEmail,
       role: res.locals.adminRole,
@@ -613,6 +622,7 @@ export function createApiApp(): express.Express {
         const isSuper = isVerifiedBootstrapSuperAdmin({
           role: res.locals.adminRole,
           adminId: res.locals.adminId,
+          email: res.locals.adminEmail,
         });
         const docs = await getApplicationDocumentsPg(String(req.params.id || ''), isSuper);
         return res.json({ documents: docs });
@@ -630,6 +640,7 @@ export function createApiApp(): express.Express {
         const isSuper = isVerifiedBootstrapSuperAdmin({
           role: res.locals.adminRole,
           adminId: res.locals.adminId,
+          email: res.locals.adminEmail,
         });
         const doc = await uploadAdminApplicationDocumentPg({
           applicationId: String(req.params.id || ''),
@@ -709,6 +720,7 @@ export function createApiApp(): express.Express {
         const isSuper = isVerifiedBootstrapSuperAdmin({
           role: res.locals.adminRole,
           adminId: res.locals.adminId,
+          email: res.locals.adminEmail,
         });
         const parsed = WorkflowUpdateSchema.parse(req.body);
         const newStatus = parsed.newStatus;

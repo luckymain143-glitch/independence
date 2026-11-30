@@ -534,7 +534,8 @@ BEGIN
 END;
 $$;
 
--- Restricted Super-Admin-only accessor for applications including applicant PII, internal remarks, and tracking key
+-- Restricted Super-Admin-only accessor for applications including applicant PII and internal remarks
+-- (Excludes internal server-side `tracking_key`)
 CREATE OR REPLACE FUNCTION public.get_applications_for_super_admin()
 RETURNS TABLE (
   id TEXT,
@@ -554,7 +555,6 @@ RETURNS TABLE (
   public_remarks TEXT,
   pending_documents JSONB,
   document_count INTEGER,
-  tracking_key TEXT,
   submitted_at TIMESTAMPTZ,
   updated_at TIMESTAMPTZ
 )
@@ -588,7 +588,6 @@ BEGIN
     a.public_remarks,
     a.pending_documents,
     a.document_count,
-    a.tracking_key,
     a.submitted_at,
     a.updated_at
   FROM public.applications a
@@ -596,7 +595,8 @@ BEGIN
 END;
 $$;
 
--- Restricted Super-Admin-only accessor for application_documents including storage_provider, storage_path, and data_url
+-- Restricted Super-Admin-only accessor for application_documents metadata only
+-- (Excludes `storage_path` and raw `data_url`; raw bytes are served exclusively via Super Admin download endpoint)
 CREATE OR REPLACE FUNCTION public.get_application_documents_for_super_admin(target_app_id TEXT DEFAULT NULL)
 RETURNS TABLE (
   id TEXT,
@@ -606,8 +606,6 @@ RETURNS TABLE (
   mime_type TEXT,
   file_size INTEGER,
   storage_provider TEXT,
-  storage_path TEXT,
-  data_url TEXT,
   verified BOOLEAN,
   uploaded_at TIMESTAMPTZ
 )
@@ -619,7 +617,7 @@ AS $$
 BEGIN
   IF public.current_admin_id() IS DISTINCT FROM 'admin_bootstrap_super'
      OR public.current_admin_role() IS DISTINCT FROM 'super_admin' THEN
-    RAISE EXCEPTION 'Restricted: Only Bootstrap Super Admin can access private document storage metadata and contents.';
+    RAISE EXCEPTION 'Restricted: Only Bootstrap Super Admin can access private document storage metadata.';
   END IF;
 
   RETURN QUERY
@@ -631,8 +629,6 @@ BEGIN
     d.mime_type,
     d.file_size,
     d.storage_provider,
-    d.storage_path,
-    d.data_url,
     d.verified,
     d.uploaded_at
   FROM public.application_documents d

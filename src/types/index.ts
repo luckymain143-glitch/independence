@@ -167,7 +167,7 @@ export interface ApplicationRecord {
   publicRemarks?: string;
   pendingDocuments?: string[];
   documentCount: number;
-  trackingKey: string;
+  trackingKey?: string;
   submittedAt?: unknown;
   updatedAt?: unknown;
 }

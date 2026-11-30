@@ -469,7 +469,9 @@ function mapTerritory(row: Database['public']['Tables']['territories']['Row']): 
   };
 }
 
-function mapApplication(row: Database['public']['Tables']['applications']['Row']): ApplicationRecord {
+function mapApplication(
+  row: Omit<Database['public']['Tables']['applications']['Row'], 'tracking_key'>
+): ApplicationRecord {
   return {
     id: row.id,
     applicationRefId: row.application_ref_id,
@@ -490,7 +492,6 @@ function mapApplication(row: Database['public']['Tables']['applications']['Row']
       ? (row.pending_documents as string[])
       : [],
     documentCount: row.document_count,
-    trackingKey: row.tracking_key,
     submittedAt: row.submitted_at,
     updatedAt: row.updated_at,
   };
@@ -575,7 +576,7 @@ export async function getPublicBootstrapPg(): Promise<{
 
 export async function submitPartnerApplicationPg(
   input: z.infer<typeof ApplicationSubmitSchema>
-): Promise<{ applicationRefId: string; applicationId: string; trackingKey: string }> {
+): Promise<{ applicationRefId: string; applicationId: string }> {
   const parsed = ApplicationSubmitSchema.parse(input);
   const sb = getSupabaseAdminClient();
 
@@ -791,7 +792,7 @@ export async function submitPartnerApplicationPg(
     `Submitted ${parsed.category} application ${applicationRefId} for ${parsed.district}, ${parsed.state} (${parsed.pinCode}) with ${parsed.documents.length} private document(s).`
   ).catch(() => {});
 
-  return { applicationRefId, applicationId, trackingKey };
+  return { applicationRefId, applicationId };
 }
 
 const SignedUploadRequestSchema = z.object({
@@ -1084,7 +1085,6 @@ function redactApplicationPii(app: ApplicationRecord): ApplicationRecord {
     email: 'Restricted',
     businessDetails: {},
     internalRemarks: '',
-    trackingKey: '',
   };
 }
 
@@ -1118,7 +1118,9 @@ export async function getAdminOverviewPg(
     if (isSuper) {
       const { data, error } = await sb
         .from('applications')
-        .select('*')
+        .select(
+          'id, application_ref_id, category, applicant_name, mobile, email, state, district, city, pin_code, preferred_territory, business_details, status, internal_remarks, public_remarks, pending_documents, document_count, submitted_at, updated_at'
+        )
         .order('submitted_at', { ascending: false });
       if (error) throw new Error(error.message);
       return (data || []).map(mapApplication);
@@ -1150,7 +1152,6 @@ export async function getAdminOverviewPg(
         ? (row.pending_documents as string[])
         : [],
       documentCount: row.document_count,
-      trackingKey: '',
       submittedAt: row.submitted_at,
       updatedAt: row.updated_at,
     }));
@@ -1290,7 +1291,10 @@ export async function getAdminOverviewPg(
       fetchTerritories(),
       fetchEnquiries(),
       canSeeAdminsAndAudit
-        ? sb.from('admins').select('*').order('created_at', { ascending: true })
+        ? sb
+            .from('admins')
+            .select('id, auth_user_id, email, display_name, role, active, permissions, created_at')
+            .order('created_at', { ascending: true })
         : Promise.resolve({ data: [], error: null }),
       fetchNotifications(),
       canSeeAdminsAndAudit
@@ -1641,7 +1645,9 @@ export async function updateApplicationWorkflowPg(params: {
     .from('applications')
     .update(updatePayload)
     .eq('id', cleanAppId)
-    .select('*')
+    .select(
+      'id, application_ref_id, category, applicant_name, mobile, email, state, district, city, pin_code, preferred_territory, business_details, status, internal_remarks, public_remarks, pending_documents, document_count, submitted_at, updated_at'
+    )
     .single();
 
   if (updErr) throw new Error(updErr.message);
