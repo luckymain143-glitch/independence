@@ -44,6 +44,96 @@ const VALID_ROUTES: AppRoute[] = [
   '/admin',
 ];
 
+const CANONICAL_ORIGIN = 'https://independencefmcgpartners.in';
+
+const ROUTE_SEO: Record<
+  AppRoute,
+  { title: string; description: string; indexable: boolean }
+> = {
+  '/': {
+    title: 'Independence FMCG | Dealership, Distributorship & Franchise Opportunities',
+    description:
+      'Official Independence FMCG partner portal. Apply online for Dealership, Distributorship, Super Stockist & C&F Agency opportunities across India.',
+    indexable: true,
+  },
+  '/about': {
+    title: 'About INDEPENDENCE FMCG – Vision, Mission & Distribution',
+    description:
+      'Learn about Independence FMCG Pan-India food and beverage distribution strategy, quality standards, vision, and partner governance.',
+    indexable: true,
+  },
+  '/products': {
+    title: 'Products Portfolio – INDEPENDENCE FMCG Categories & Range',
+    description:
+      'Browse Independence FMCG product categories including staples, edible oils, pulses, flours, rice, spices, tea, dairy, and beverages.',
+    indexable: true,
+  },
+  '/opportunities/dealership': {
+    title: 'FMCG Dealership Opportunity – INDEPENDENCE FMCG',
+    description:
+      'Apply for an Independence FMCG Dealership across India. Review territory availability, eligibility criteria, documents, and terms.',
+    indexable: true,
+  },
+  '/opportunities/cf-agency': {
+    title: 'C&F Agency Opportunity – INDEPENDENCE FMCG India',
+    description:
+      'Partner with Independence FMCG as a Carrying & Forwarding (C&F) Agency. Explore warehousing scope, eligibility, and online application.',
+    indexable: true,
+  },
+  '/opportunities/super-stockist': {
+    title: 'Super Stockist Opportunity – INDEPENDENCE FMCG',
+    description:
+      'Become an Independence FMCG Super Stockist for regional supply distribution. Check eligibility, infrastructure norms, and application form.',
+    indexable: true,
+  },
+  '/opportunities/distributorship': {
+    title: 'FMCG Distributorship Opportunity – INDEPENDENCE FMCG',
+    description:
+      'Apply for an Independence FMCG Distributorship in your district or city. View indicative investment terms and territory openings.',
+    indexable: true,
+  },
+  '/investment': {
+    title: 'Investment & Commercial Terms – INDEPENDENCE FMCG',
+    description:
+      'Compare indicative investment ranges, security deposits, warehouse requirements, and KYC documents for Independence FMCG partnerships.',
+    indexable: true,
+  },
+  '/process': {
+    title: 'Partner Onboarding Process (9 Stages) – INDEPENDENCE FMCG',
+    description:
+      'Understand the 9-stage Independence FMCG partner onboarding workflow from online application and KYC verification to territory approval.',
+    indexable: true,
+  },
+  '/contact': {
+    title: 'Contact & Business Enquiries – INDEPENDENCE FMCG',
+    description:
+      'Connect with Independence FMCG corporate support for Dealership, C&F Agency, Super Stockist, and Distributorship enquiries across India.',
+    indexable: true,
+  },
+  '/track': {
+    title: 'Track Application Status – INDEPENDENCE FMCG',
+    description:
+      'Private application status tracking portal for registered Independence FMCG partner applicants.',
+    indexable: false,
+  },
+  '/admin': {
+    title: 'Admin Portal – INDEPENDENCE FMCG',
+    description:
+      'Restricted administrative portal for authorized Independence FMCG personnel.',
+    indexable: false,
+  },
+};
+
+function upsertHeadMeta(attr: 'name' | 'property', key: string, content: string): void {
+  let el = document.head.querySelector<HTMLMetaElement>(`meta[${attr}="${key}"]`);
+  if (!el) {
+    el = document.createElement('meta');
+    el.setAttribute(attr, key);
+    document.head.appendChild(el);
+  }
+  el.setAttribute('content', content);
+}
+
 function resolvePathToRoute(pathname: string): AppRoute {
   const clean = pathname.replace(/\/+$/, '') || '/';
   return (VALID_ROUTES.includes(clean as AppRoute) ? clean : '/') as AppRoute;
@@ -75,6 +165,64 @@ export default function App() {
     setInvestments(data.investments);
     setTerritories(data.territories);
   }, []);
+
+  useEffect(() => {
+    const seo = ROUTE_SEO[route] || ROUTE_SEO['/'];
+    const origin = CANONICAL_ORIGIN;
+    const canonicalUrl = `${origin}${route === '/' ? '/' : route}`;
+    const ogImageUrl = `${origin}/assets/aistudio/indpendence_home_d8ea1c84.jpg`;
+
+    document.title = seo.title;
+    upsertHeadMeta('name', 'description', seo.description);
+    upsertHeadMeta('name', 'robots', seo.indexable ? 'index, follow' : 'noindex, nofollow');
+    upsertHeadMeta('property', 'og:title', seo.title);
+    upsertHeadMeta('property', 'og:description', seo.description);
+    upsertHeadMeta('property', 'og:url', canonicalUrl);
+    upsertHeadMeta('property', 'og:image', ogImageUrl);
+    upsertHeadMeta('name', 'twitter:title', seo.title);
+    upsertHeadMeta('name', 'twitter:description', seo.description);
+    upsertHeadMeta('name', 'twitter:image', ogImageUrl);
+
+    let canonicalEl = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!canonicalEl) {
+      canonicalEl = document.createElement('link');
+      canonicalEl.setAttribute('rel', 'canonical');
+      document.head.appendChild(canonicalEl);
+    }
+    canonicalEl.setAttribute('href', canonicalUrl);
+
+    const ldScript = document.getElementById('structured-data-jsonld');
+    if (ldScript) {
+      ldScript.textContent = JSON.stringify({
+        '@context': 'https://schema.org',
+        '@graph': [
+          {
+            '@type': 'Organization',
+            name: settings.companyName || 'INDEPENDENCE FMCG',
+            url: `${origin}/`,
+            logo: ogImageUrl,
+            slogan: settings.tagline || 'Kan Kan Mein Swaad! Kan Kan Mein Bharat!',
+            description:
+              'Pan-India Food & Beverage FMCG corporate network offering Dealership, C&F Agency, Super Stockist, and Distributorship opportunities.',
+            areaServed: {
+              '@type': 'Country',
+              name: 'India',
+            },
+            industry: 'Food and Beverage Services',
+          },
+          {
+            '@type': 'WebSite',
+            name: 'Independence FMCG',
+            alternateName: 'Independence FMCG Partners Portal',
+            url: `${origin}/`,
+            inLanguage: 'en-IN',
+            description:
+              'Official Pan-India corporate portal for Independence FMCG dealership, distributorship, super stockist, and C&F agency opportunities.',
+          },
+        ],
+      });
+    }
+  }, [route, settings.companyName, settings.tagline]);
 
   useEffect(() => {
     void loadPublicData();

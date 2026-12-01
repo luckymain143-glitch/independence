@@ -463,6 +463,10 @@ export function createApiApp(): express.Express {
     message: { error: 'Verification or submission rate limit reached. Please retry shortly.' },
   });
 
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    next();
+  });
   app.use('/api', generalApiLimiter);
 
   // ---------------------------------------------------------------------------
@@ -983,41 +987,50 @@ export function createApiApp(): express.Express {
   // ---------------------------------------------------------------------------
   // SEO: Dynamic Sitemap.xml and Robots.txt
   // ---------------------------------------------------------------------------
-  app.get('/sitemap.xml', (req, res) => {
-    const baseUrl = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
-    const routes = [
-      '/',
-      '/about',
-      '/products',
-      '/opportunities/dealership',
-      '/opportunities/cf-agency',
-      '/opportunities/super-stockist',
-      '/opportunities/distributorship',
-      '/investment',
-      '/process',
-      '/track',
-      '/contact',
+  const OFFICIAL_CANONICAL_ORIGIN = 'https://independencefmcgpartners.in';
+
+  function resolvePublicBaseUrl(): string {
+    return OFFICIAL_CANONICAL_ORIGIN;
+  }
+
+  app.get('/sitemap.xml', (_req, res) => {
+    const baseUrl = resolvePublicBaseUrl();
+    const lastmod = new Date().toISOString().split('T')[0];
+    const routes: Array<{ path: string; priority: string; changefreq: string }> = [
+      { path: '/', priority: '1.0', changefreq: 'weekly' },
+      { path: '/about', priority: '0.8', changefreq: 'monthly' },
+      { path: '/products', priority: '0.9', changefreq: 'weekly' },
+      { path: '/opportunities/dealership', priority: '0.9', changefreq: 'weekly' },
+      { path: '/opportunities/cf-agency', priority: '0.9', changefreq: 'weekly' },
+      { path: '/opportunities/super-stockist', priority: '0.9', changefreq: 'weekly' },
+      { path: '/opportunities/distributorship', priority: '0.9', changefreq: 'weekly' },
+      { path: '/investment', priority: '0.8', changefreq: 'monthly' },
+      { path: '/process', priority: '0.8', changefreq: 'monthly' },
+      { path: '/contact', priority: '0.8', changefreq: 'monthly' },
     ];
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${routes
   .map(
-    (route) => `  <url>
-    <loc>${baseUrl}${route}</loc>
-    <changefreq>weekly</changefreq>
-    <priority>${route === '/' ? '1.0' : '0.8'}</priority>
+    (entry) => `  <url>
+    <loc>${baseUrl}${entry.path}</loc>
+    <lastmod>${lastmod}</lastmod>
+    <changefreq>${entry.changefreq}</changefreq>
+    <priority>${entry.priority}</priority>
   </url>`
   )
   .join('\n')}
 </urlset>`;
-    res.header('Content-Type', 'application/xml');
+    res.header('Content-Type', 'application/xml; charset=utf-8');
     res.send(xml);
   });
 
-  app.get('/robots.txt', (req, res) => {
-    const baseUrl = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
-    res.header('Content-Type', 'text/plain');
-    res.send(`User-agent: *\nAllow: /\nDisallow: /admin\nSitemap: ${baseUrl}/sitemap.xml\n`);
+  app.get('/robots.txt', (_req, res) => {
+    const baseUrl = resolvePublicBaseUrl();
+    res.header('Content-Type', 'text/plain; charset=utf-8');
+    res.send(
+      `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /track\nDisallow: /api/\n\nSitemap: ${baseUrl}/sitemap.xml\n`
+    );
   });
 
   app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
