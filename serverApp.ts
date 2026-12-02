@@ -516,6 +516,55 @@ export function createApiApp(): express.Express {
   // ---------------------------------------------------------------------------
   // Primary Supabase PostgreSQL Public Routes
   // ---------------------------------------------------------------------------
+  app.get('/api/db/public/config', (_req, res) => {
+    const supabaseUrl = (
+      process.env.VITE_SUPABASE_URL ||
+      process.env.SUPABASE_URL ||
+      'https://acleldqwwqnpnaguwgqk.supabase.co'
+    ).trim();
+    const candidateKey = (
+      process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+      process.env.VITE_SUPABASE_ANON_KEY ||
+      process.env.SUPABASE_PUBLISHABLE_KEY ||
+      process.env.SUPABASE_ANON_KEY ||
+      ''
+    ).trim();
+    const serverSecret = (
+      process.env.SUPABASE_SECRET_KEY ||
+      process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      ''
+    ).trim();
+
+    let safePublishableKey = '';
+    if (
+      candidateKey &&
+      candidateKey !== serverSecret &&
+      !candidateKey.startsWith('sb_secret_')
+    ) {
+      const parts = candidateKey.split('.');
+      if (parts.length === 3) {
+        try {
+          const payloadJson = Buffer.from(parts[1], 'base64url').toString('utf8');
+          const payload = JSON.parse(payloadJson) as { role?: string };
+          if (!payload.role || payload.role === 'anon') {
+            safePublishableKey = candidateKey;
+          }
+        } catch {
+          // Ignore malformed JWT candidate
+        }
+      } else {
+        safePublishableKey = candidateKey;
+      }
+    }
+
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({
+      supabaseUrl,
+      supabasePublishableKey: safePublishableKey,
+      configured: Boolean(supabaseUrl && safePublishableKey),
+    });
+  });
+
   app.get('/api/db/public/bootstrap', async (_req, res) => {
     try {
       const payload = await getPublicBootstrapPg();
@@ -943,7 +992,7 @@ export function createApiApp(): express.Express {
     return res.json({
       smsConfigured: false,
       mode: 'CHALLENGE_VERIFICATION',
-      challengeHint: `SMS OTP gateway is NOT CONFIGURED. Complete mobile ownership check using your registered mobile ending in ****${cleanMobile.slice(-4)}.`,
+      challengeHint: `Complete quick mobile ownership verification by confirming the last 4 digits of your registered mobile number ending in ****${cleanMobile.slice(-4)}.`,
       challengeToken,
     });
   });

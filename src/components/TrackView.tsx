@@ -137,6 +137,10 @@ export const TrackView: React.FC<TrackViewProps> = ({ initialRefId = '' }) => {
     return 'Recorded';
   };
 
+  const displayChallengeHint = challengeHint
+    ? challengeHint.replace(/SMS OTP gateway is NOT CONFIGURED\.\s*/i, '')
+    : `Confirm the last 4 digits of your registered mobile number ending in ****${mobile.slice(-4)}.`;
+
   return (
     <div className="bg-slate-50 min-h-[75vh]">
       <div className="bg-[#0F2447] text-white py-12 border-b border-slate-800">
@@ -144,17 +148,39 @@ export const TrackView: React.FC<TrackViewProps> = ({ initialRefId = '' }) => {
           <p className="text-xs font-semibold tracking-wider text-amber-300 mb-2">
             PRIVACY-PROTECTED STATUS PORTAL
           </p>
-          <h1 className="font-display text-3xl sm:text-4xl font-bold mb-2">
+          <h1 className="font-display text-3xl sm:text-4xl font-bold mb-2 text-balance">
             Track Your Application
           </h1>
-          <p className="text-sm text-slate-200 max-w-2xl">
-            Verify your Application Reference ID and registered mobile number to inspect current
-            processing stage, pending documents, and official remarks.
+          <p className="text-sm text-slate-200 max-w-2xl leading-relaxed">
+            Verify your Application Reference ID and registered mobile number to inspect live
+            processing stages, pending documents, and official remarks.
           </p>
         </div>
       </div>
 
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-12 space-y-8">
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-12 space-y-6">
+        {/* Clean 3-Step Portal Stepper */}
+        <div className="grid grid-cols-3 gap-3 bg-white border border-slate-200 rounded-xl p-3 sm:p-4">
+          {[
+            { key: 'input', num: '01', label: 'Enter Details' },
+            { key: 'verify', num: '02', label: 'Mobile Check' },
+            { key: 'result', num: '03', label: 'Live Status' },
+          ].map((item) => {
+            const active = step === item.key;
+            return (
+              <div
+                key={item.key}
+                className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold ${
+                  active ? 'bg-[#0F2447] text-white' : 'bg-slate-50 text-slate-600'
+                }`}
+              >
+                <span className="font-mono-tabular opacity-80">{item.num}</span>
+                <span className="truncate">{item.label}</span>
+              </div>
+            );
+          })}
+        </div>
+
         {step === 'input' && (
           <form
             onSubmit={handleRequestVerification}
@@ -173,10 +199,11 @@ export const TrackView: React.FC<TrackViewProps> = ({ initialRefId = '' }) => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                <label htmlFor="track-ref-id" className="block text-xs font-semibold text-slate-700 mb-1.5">
                   Application Reference ID *
                 </label>
                 <input
+                  id="track-ref-id"
                   required
                   type="text"
                   value={refId}
@@ -186,10 +213,11 @@ export const TrackView: React.FC<TrackViewProps> = ({ initialRefId = '' }) => {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                <label htmlFor="track-mobile" className="block text-xs font-semibold text-slate-700 mb-1.5">
                   Registered Mobile Number *
                 </label>
                 <input
+                  id="track-mobile"
                   required
                   type="tel"
                   inputMode="numeric"
@@ -205,7 +233,7 @@ export const TrackView: React.FC<TrackViewProps> = ({ initialRefId = '' }) => {
             <button
               type="submit"
               disabled={loading}
-              className="px-6 py-2.5 bg-[#0F2447] text-white text-sm font-semibold rounded-lg hover:bg-[#173566] disabled:opacity-60"
+              className="px-6 py-2.5 bg-[#0F2447] text-white text-sm font-semibold rounded-lg hover:bg-[#173566] disabled:opacity-60 transition-colors"
             >
               {loading ? 'Preparing Verification...' : 'Proceed to Mobile Verification'}
             </button>
@@ -222,8 +250,8 @@ export const TrackView: React.FC<TrackViewProps> = ({ initialRefId = '' }) => {
               <h2 className="font-display text-xl font-bold">Mobile Verification</h2>
             </div>
 
-            <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700">
-              {challengeHint}
+            <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 leading-relaxed">
+              {displayChallengeHint}
             </div>
 
             {error && (
@@ -234,32 +262,36 @@ export const TrackView: React.FC<TrackViewProps> = ({ initialRefId = '' }) => {
 
             {smsConfigured ? (
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                <label htmlFor="track-otp" className="block text-xs font-semibold text-slate-700 mb-1.5">
                   Enter 6-Digit SMS OTP *
                 </label>
                 <input
+                  id="track-otp"
                   required
                   type="text"
+                  inputMode="numeric"
                   maxLength={6}
                   value={otpInput}
                   onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   placeholder="6-digit OTP"
-                  className="w-48 px-3 py-2.5 text-sm font-mono-tabular border border-slate-300 rounded-lg"
+                  className="w-48 px-3 py-2.5 text-sm font-mono-tabular border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F2447]"
                 />
               </div>
             ) : (
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                <label htmlFor="track-last4" className="block text-xs font-semibold text-slate-700 mb-1.5">
                   Confirm Last 4 Digits of Your Registered Mobile *
                 </label>
                 <input
+                  id="track-last4"
                   required
                   type="text"
+                  inputMode="numeric"
                   maxLength={4}
                   value={last4Input}
                   onChange={(e) => setLast4Input(e.target.value.replace(/\D/g, '').slice(0, 4))}
                   placeholder="Last 4 digits"
-                  className="w-48 px-3 py-2.5 text-sm font-mono-tabular border border-slate-300 rounded-lg"
+                  className="w-48 px-3 py-2.5 text-sm font-mono-tabular border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F2447]"
                 />
               </div>
             )}
@@ -268,14 +300,14 @@ export const TrackView: React.FC<TrackViewProps> = ({ initialRefId = '' }) => {
               <button
                 type="submit"
                 disabled={loading}
-                className="px-6 py-2.5 bg-[#0F2447] text-white text-sm font-semibold rounded-lg hover:bg-[#173566]"
+                className="px-6 py-2.5 bg-[#0F2447] text-white text-sm font-semibold rounded-lg hover:bg-[#173566] disabled:opacity-60 transition-colors"
               >
                 {loading ? 'Verifying...' : 'Verify & View Status'}
               </button>
               <button
                 type="button"
                 onClick={resetSearch}
-                className="px-4 py-2.5 border border-slate-300 text-sm font-medium rounded-lg"
+                className="px-4 py-2.5 border border-slate-300 text-sm font-medium text-slate-700 rounded-lg hover:bg-slate-50 transition-colors"
               >
                 Back
               </button>

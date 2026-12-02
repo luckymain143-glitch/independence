@@ -1,10 +1,13 @@
-import { getSupabaseBrowserClient } from '../lib/supabase';
+import { getSupabaseBrowserClient, hydrateSupabasePublicConfig } from '../lib/supabase';
 import {
   DEFAULT_INVESTMENT_SETTINGS,
   DEFAULT_PRODUCT_CATEGORIES,
   DEFAULT_SAMPLE_PRODUCTS,
   DEFAULT_WEBSITE_SETTINGS,
   resolveAuthenticProductImage,
+  resolveConfiguredContactField,
+  resolveConfiguredInvestmentField,
+  resolveCorporateCopy,
 } from '../data/seedData';
 import type {
   AdminPermission,
@@ -121,7 +124,11 @@ export interface AdminVerificationResult {
 }
 
 async function getAdminAuthHeaders(extraHeaders?: Record<string, string>): Promise<Record<string, string>> {
-  const sb = getSupabaseBrowserClient();
+  let sb = getSupabaseBrowserClient();
+  if (!sb) {
+    await hydrateSupabasePublicConfig();
+    sb = getSupabaseBrowserClient();
+  }
   if (!sb) {
     throw new Error(
       'Supabase browser authentication is not configured (missing VITE_SUPABASE_PUBLISHABLE_KEY).'
@@ -142,7 +149,11 @@ export async function signInAdminWithPassword(
   email: string,
   password: string
 ): Promise<AdminVerificationResult> {
-  const sb = getSupabaseBrowserClient();
+  let sb = getSupabaseBrowserClient();
+  if (!sb) {
+    await hydrateSupabasePublicConfig();
+    sb = getSupabaseBrowserClient();
+  }
   if (!sb) {
     throw new Error(
       'Supabase Auth client is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY.'
@@ -166,7 +177,11 @@ export async function signInAdminWithPassword(
 }
 
 export async function requestAdminPasswordReset(email: string): Promise<void> {
-  const sb = getSupabaseBrowserClient();
+  let sb = getSupabaseBrowserClient();
+  if (!sb) {
+    await hydrateSupabasePublicConfig();
+    sb = getSupabaseBrowserClient();
+  }
   if (!sb) {
     throw new Error(
       'Supabase Auth client is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY.'
@@ -287,20 +302,30 @@ async function fetchPublicCatalogViaPublishableKey(): Promise<PublicBootstrapPay
 
   const investments = { ...DEFAULT_INVESTMENT_SETTINGS };
   for (const row of invRes.data || []) {
+    const def = DEFAULT_INVESTMENT_SETTINGS[row.opportunity_type];
     investments[row.opportunity_type] = {
       id: row.opportunity_type,
       opportunityType: row.opportunity_type,
       title: row.title,
       summary: row.summary,
-      initialInvestment: row.initial_investment || '',
-      securityDeposit: row.security_deposit || '',
-      initialStock: row.initial_stock || '',
+      initialInvestment: resolveConfiguredInvestmentField(
+        row.initial_investment,
+        def?.initialInvestment || ''
+      ),
+      securityDeposit: resolveConfiguredInvestmentField(
+        row.security_deposit,
+        def?.securityDeposit || ''
+      ),
+      initialStock: resolveConfiguredInvestmentField(
+        row.initial_stock,
+        def?.initialStock || ''
+      ),
       infrastructure: row.infrastructure || '',
       warehouse: row.warehouse || '',
       transportation: row.transportation || '',
       otherCharges: row.other_charges || '',
       termsLabel: row.terms_label,
-      disclaimer: row.disclaimer,
+      disclaimer: resolveCorporateCopy(row.disclaimer, def?.disclaimer || ''),
       eligibilityPoints: Array.isArray(row.eligibility_points)
         ? (row.eligibility_points as string[])
         : [],
@@ -319,16 +344,28 @@ async function fetchPublicCatalogViaPublishableKey(): Promise<PublicBootstrapPay
         heroHeading: ws.hero_heading,
         heroSubheading: ws.hero_subheading,
         heroBannerUrl: resolveAuthenticProductImage(ws.hero_banner_url || ''),
-        aboutIntro: ws.about_intro || '',
+        aboutIntro: resolveCorporateCopy(
+          ws.about_intro,
+          DEFAULT_WEBSITE_SETTINGS.aboutIntro || ''
+        ),
         vision: ws.vision || '',
         mission: ws.mission || '',
         objectives: ws.objectives || '',
         qualityCommitment: ws.quality_commitment || '',
         distributionStrategy: ws.distribution_strategy || '',
-        contactEmail: ws.contact_email || '',
-        contactPhone: ws.contact_phone || '',
+        contactEmail: resolveConfiguredContactField(
+          ws.contact_email,
+          DEFAULT_WEBSITE_SETTINGS.contactEmail || ''
+        ),
+        contactPhone: resolveConfiguredContactField(
+          ws.contact_phone,
+          DEFAULT_WEBSITE_SETTINGS.contactPhone || ''
+        ),
         whatsappNumber: ws.whatsapp_number || '',
-        officeAddress: ws.office_address || '',
+        officeAddress: resolveConfiguredContactField(
+          ws.office_address,
+          DEFAULT_WEBSITE_SETTINGS.officeAddress || ''
+        ),
         faqs: Array.isArray(ws.faqs) ? (ws.faqs as unknown as WebsiteSettings['faqs']) : [],
         updatedAt: ws.updated_at,
       }
@@ -339,31 +376,40 @@ async function fetchPublicCatalogViaPublishableKey(): Promise<PublicBootstrapPay
     settings,
     categories:
       catRes.data && catRes.data.length > 0
-        ? catRes.data.map((row) => ({
-            id: row.id,
-            name: row.name,
-            slug: row.slug,
-            description: row.description || '',
-            imageUrl: resolveAuthenticProductImage(row.image_url || ''),
-            sortOrder: row.sort_order,
-            active: row.active,
-          }))
+        ? catRes.data.map((row) => {
+            const defCat = DEFAULT_PRODUCT_CATEGORIES.find((c) => c.id === row.id);
+            return {
+              id: row.id,
+              name: row.name,
+              slug: row.slug,
+              description: resolveCorporateCopy(row.description, defCat?.description || ''),
+              imageUrl: resolveAuthenticProductImage(row.image_url || '', row.id),
+              sortOrder: row.sort_order,
+              active: row.active,
+            };
+          })
         : DEFAULT_PRODUCT_CATEGORIES,
     products:
       prodRes.data && prodRes.data.length > 0
-        ? prodRes.data.map((row) => ({
-            id: row.id,
-            name: row.name,
-            categoryId: row.category_id,
-            categoryName: row.category_name,
-            description: row.description,
-            productInfo: row.product_info || '',
-            packSizes: row.pack_sizes || '',
-            imageUrl: resolveAuthenticProductImage(row.image_url || ''),
-            status: row.status,
-            featured: row.featured,
-            isSample: row.is_sample,
-          }))
+        ? prodRes.data.map((row) => {
+            const defProd = DEFAULT_SAMPLE_PRODUCTS.find((p) => p.id === row.id);
+            return {
+              id: row.id,
+              name: row.name,
+              categoryId: row.category_id,
+              categoryName: row.category_name,
+              description: resolveCorporateCopy(row.description, defProd?.description || ''),
+              productInfo: resolveCorporateCopy(row.product_info, defProd?.productInfo || ''),
+              packSizes:
+                row.pack_sizes && !/to be updated/i.test(row.pack_sizes)
+                  ? row.pack_sizes
+                  : defProd?.packSizes || '',
+              imageUrl: resolveAuthenticProductImage(row.image_url || '', row.category_id),
+              status: row.status,
+              featured: row.featured,
+              isSample: row.is_sample,
+            };
+          })
         : DEFAULT_SAMPLE_PRODUCTS,
     investments,
     territories: (terrRes.data || []).map((row) => ({

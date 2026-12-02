@@ -8,6 +8,9 @@ import {
   DEFAULT_SAMPLE_PRODUCTS,
   DEFAULT_WEBSITE_SETTINGS,
   resolveAuthenticProductImage,
+  resolveConfiguredContactField,
+  resolveConfiguredInvestmentField,
+  resolveCorporateCopy,
 } from '../src/data/seedData.ts';
 import {
   DELEGATABLE_ADMIN_PERMISSIONS,
@@ -382,16 +385,28 @@ function mapWebsiteSettings(
     heroHeading: row.hero_heading,
     heroSubheading: row.hero_subheading,
     heroBannerUrl: resolveAuthenticProductImage(row.hero_banner_url || ''),
-    aboutIntro: row.about_intro || '',
+    aboutIntro: resolveCorporateCopy(
+      row.about_intro,
+      DEFAULT_WEBSITE_SETTINGS.aboutIntro || ''
+    ),
     vision: row.vision || '',
     mission: row.mission || '',
     objectives: row.objectives || '',
     qualityCommitment: row.quality_commitment || '',
     distributionStrategy: row.distribution_strategy || '',
-    contactEmail: row.contact_email || '',
-    contactPhone: row.contact_phone || '',
+    contactEmail: resolveConfiguredContactField(
+      row.contact_email,
+      DEFAULT_WEBSITE_SETTINGS.contactEmail || ''
+    ),
+    contactPhone: resolveConfiguredContactField(
+      row.contact_phone,
+      DEFAULT_WEBSITE_SETTINGS.contactPhone || ''
+    ),
     whatsappNumber: row.whatsapp_number || '',
-    officeAddress: row.office_address || '',
+    officeAddress: resolveConfiguredContactField(
+      row.office_address,
+      DEFAULT_WEBSITE_SETTINGS.officeAddress || ''
+    ),
     faqs: Array.isArray(row.faqs) ? (row.faqs as unknown as WebsiteSettings['faqs']) : [],
     updatedAt: row.updated_at,
   };
@@ -400,27 +415,32 @@ function mapWebsiteSettings(
 function mapCategory(
   row: Database['public']['Tables']['product_categories']['Row']
 ): ProductCategory {
+  const defCat = DEFAULT_PRODUCT_CATEGORIES.find((c) => c.id === row.id);
   return {
     id: row.id,
     name: row.name,
     slug: row.slug,
-    description: row.description || '',
-    imageUrl: resolveAuthenticProductImage(row.image_url || ''),
+    description: resolveCorporateCopy(row.description, defCat?.description || ''),
+    imageUrl: resolveAuthenticProductImage(row.image_url || '', row.id),
     sortOrder: row.sort_order,
     active: row.active,
   };
 }
 
 function mapProduct(row: Database['public']['Tables']['products']['Row']): Product {
+  const defProd = DEFAULT_SAMPLE_PRODUCTS.find((p) => p.id === row.id);
   return {
     id: row.id,
     name: row.name,
     categoryId: row.category_id,
     categoryName: row.category_name,
-    description: row.description,
-    productInfo: row.product_info || '',
-    packSizes: row.pack_sizes || '',
-    imageUrl: resolveAuthenticProductImage(row.image_url || ''),
+    description: resolveCorporateCopy(row.description, defProd?.description || ''),
+    productInfo: resolveCorporateCopy(row.product_info, defProd?.productInfo || ''),
+    packSizes:
+      row.pack_sizes && !/to be updated/i.test(row.pack_sizes)
+        ? row.pack_sizes
+        : defProd?.packSizes || '',
+    imageUrl: resolveAuthenticProductImage(row.image_url || '', row.category_id),
     status: row.status,
     featured: row.featured,
     isSample: row.is_sample,
@@ -430,20 +450,30 @@ function mapProduct(row: Database['public']['Tables']['products']['Row']): Produ
 function mapInvestment(
   row: Database['public']['Tables']['investment_settings']['Row']
 ): InvestmentSetting {
+  const def = DEFAULT_INVESTMENT_SETTINGS[row.opportunity_type];
   return {
     id: row.opportunity_type,
     opportunityType: row.opportunity_type,
     title: row.title,
     summary: row.summary,
-    initialInvestment: row.initial_investment || '',
-    securityDeposit: row.security_deposit || '',
-    initialStock: row.initial_stock || '',
+    initialInvestment: resolveConfiguredInvestmentField(
+      row.initial_investment,
+      def?.initialInvestment || ''
+    ),
+    securityDeposit: resolveConfiguredInvestmentField(
+      row.security_deposit,
+      def?.securityDeposit || ''
+    ),
+    initialStock: resolveConfiguredInvestmentField(
+      row.initial_stock,
+      def?.initialStock || ''
+    ),
     infrastructure: row.infrastructure || '',
     warehouse: row.warehouse || '',
     transportation: row.transportation || '',
     otherCharges: row.other_charges || '',
     termsLabel: row.terms_label,
-    disclaimer: row.disclaimer,
+    disclaimer: resolveCorporateCopy(row.disclaimer, def?.disclaimer || ''),
     eligibilityPoints: Array.isArray(row.eligibility_points)
       ? (row.eligibility_points as string[])
       : [],
@@ -974,37 +1004,23 @@ export async function resolveActiveAdminRolePg(
   }
   try {
     const sb = getSupabaseAdminClient();
-    let data: {
-      id: string;
-      active: boolean;
-      role: AdminUserRecord['role'];
-      display_name: string;
-      email: string;
-      auth_user_id: string | null;
-      permissions?: Json;
-    } | null = null;
-
-    const byUid = await sb
+    const { data, error } = await sb
       .from('admins')
       .select('id, active, role, display_name, email, auth_user_id, permissions')
       .eq('auth_user_id', cleanUid)
       .maybeSingle();
-    if (!byUid.error && byUid.data) {
-      data = byUid.data;
+
+    if (error || !data || data.active !== true) {
+      return { active: false };
     }
 
-    if (!data) {
-      const byEmail = await sb
-        .from('admins')
-        .select('id, active, role, display_name, email, auth_user_id, permissions')
-        .eq('email', cleanEmail)
-        .maybeSingle();
-      if (!byEmail.error && byEmail.data) {
-        data = byEmail.data;
-      }
+    // Strict non-null UUID and verified email matching (zero email-only fallback)
+    if (!data.auth_user_id || data.auth_user_id !== cleanUid) {
+      return { active: false };
     }
-
-    if (!data || data.active !== true) return { active: false };
+    if (data.email.trim().toLowerCase() !== cleanEmail) {
+      return { active: false };
+    }
 
     // Prevent secondary super_admin privilege or bootstrap identity mismatch
     if (data.role === 'super_admin' && data.id !== 'admin_bootstrap_super') {
@@ -1015,29 +1031,6 @@ export async function resolveActiveAdminRolePg(
       (data.role !== 'super_admin' || data.email.trim().toLowerCase() !== 'luckymain143@gmail.com')
     ) {
       return { active: false };
-    }
-
-    // Strict verified email match required even when auth_user_id matched
-    if (data.email.trim().toLowerCase() !== cleanEmail) {
-      return { active: false };
-    }
-
-    // Once bound to a UUID, email fallback cannot reassign or hijack another UUID
-    if (data.auth_user_id && data.auth_user_id !== cleanUid) {
-      return { active: false };
-    }
-
-    if (!data.auth_user_id) {
-      const { data: boundRow, error: bindErr } = await sb
-        .from('admins')
-        .update({ auth_user_id: cleanUid })
-        .eq('id', data.id)
-        .is('auth_user_id', null)
-        .select('auth_user_id')
-        .maybeSingle();
-      if (bindErr || !boundRow || boundRow.auth_user_id !== cleanUid) {
-        return { active: false };
-      }
     }
 
     const permissions = normalizeAdminPermissions(data.permissions, data.role);
@@ -1994,34 +1987,56 @@ export async function upsertAdminUserPg(
   let resolvedAuthUuid: string | null = existingAdmin?.auth_user_id || null;
   let invited = false;
 
-  if (!resolvedAuthUuid) {
+  if (existingAdmin && !resolvedAuthUuid) {
+    throw new Error(
+      'Existing administrator record is missing a bound auth_user_id UUID. Email-based fallback linking is disabled.'
+    );
+  }
+
+  if (!existingAdmin) {
     const requestedUid =
       parsed.authUserId ||
-      (parsed.uid && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(parsed.uid.trim())
+      (parsed.uid &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(parsed.uid.trim())
         ? parsed.uid.trim()
         : null);
 
-    try {
-      const { data: listData } = await sb.auth.admin.listUsers({ page: 1, perPage: 200 });
-      const matched = listData?.users?.find((u) => u.email?.toLowerCase() === cleanEmail);
-      if (matched) {
-        const bannedUntil = (matched as { banned_until?: string | null }).banned_until;
-        const isBanned = Boolean(bannedUntil && new Date(bannedUntil).getTime() > Date.now());
-        if (matched.email_confirmed_at && !isBanned && (!requestedUid || requestedUid === matched.id)) {
-          resolvedAuthUuid = matched.id;
-        }
-      } else if (parsed.inviteViaEmail && parsed.active) {
-        const { error: inviteErr } = await sb.auth.admin.inviteUserByEmail(
-          cleanEmail,
-          redirectTo ? { redirectTo } : undefined
+    if (requestedUid) {
+      const { data: userData, error: userErr } = await sb.auth.admin.getUserById(requestedUid);
+      const authUser = userData?.user;
+      const bannedUntil = (authUser as { banned_until?: string | null } | undefined)?.banned_until;
+      const isBanned = Boolean(bannedUntil && new Date(bannedUntil).getTime() > Date.now());
+      if (
+        userErr ||
+        !authUser ||
+        !authUser.email ||
+        authUser.email.trim().toLowerCase() !== cleanEmail ||
+        !authUser.email_confirmed_at ||
+        isBanned
+      ) {
+        throw new Error(
+          'Provided auth_user_id UUID does not match an active, email-confirmed Supabase Auth account for this email.'
         );
-        if (!inviteErr) {
-          // Leave auth_user_id null until invited user confirms email & signs in
-          invited = true;
-        }
       }
-    } catch {
-      // Non-fatal; UUID auto-links upon confirmed verified sign-in
+      resolvedAuthUuid = authUser.id;
+    } else if (parsed.inviteViaEmail && parsed.active) {
+      const { data: inviteData, error: inviteErr } = await sb.auth.admin.inviteUserByEmail(
+        cleanEmail,
+        redirectTo ? { redirectTo } : undefined
+      );
+      const invitedUuid = inviteData?.user?.id?.trim() || '';
+      if (inviteErr || !invitedUuid) {
+        throw new Error(
+          inviteErr?.message ||
+            'Supabase Auth invitation did not return a user UUID. Cannot create an unbound administrator record.'
+        );
+      }
+      resolvedAuthUuid = invitedUuid;
+      invited = true;
+    } else {
+      throw new Error(
+        'Cannot create an unbound administrator without a verified Supabase Auth UUID. Enable email invitation or provide a confirmed authUserId.'
+      );
     }
   }
 

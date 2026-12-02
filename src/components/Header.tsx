@@ -65,11 +65,10 @@ export const Header: React.FC<HeaderProps> = ({ currentRoute, onNavigate }) => {
 
   return (
     <header className="sticky top-0 z-40 bg-white shadow-sm">
-      {/* Top Utility Navy Bar matching reference */}
+      {/* Top Utility Navy Bar */}
       <div className="bg-[#0F2D6B] text-white text-xs">
         <div className="max-w-[1380px] mx-auto px-4 sm:px-6 h-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2 truncate">
-            {/* Subtle Indian Tricolour Accent Icon */}
             <svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true" className="shrink-0 rounded-[2px]">
               <rect width="18" height="4" fill="#FF9933" />
               <rect y="4" width="18" height="4" fill="#FFFFFF" />
@@ -77,15 +76,15 @@ export const Header: React.FC<HeaderProps> = ({ currentRoute, onNavigate }) => {
               <circle cx="9" cy="6" r="1.4" fill="#000080" />
             </svg>
             <span className="font-medium truncate">
-              India&apos;s Growing FMCG Business Partner Network
+              Pan-India FMCG Partner Network · 28 States &amp; 8 Union Territories
             </span>
           </div>
 
-          <div className="flex items-center gap-4 shrink-0">
+          <div className="flex items-center gap-3.5 shrink-0">
             <button
               type="button"
               onClick={() => go('/track')}
-              className="inline-flex items-center gap-1.5 hover:text-amber-300 transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 hover:text-amber-300 transition-colors whitespace-nowrap shrink-0"
             >
               <Lock className="w-3 h-3" />
               <span>Track Application</span>
@@ -94,9 +93,9 @@ export const Header: React.FC<HeaderProps> = ({ currentRoute, onNavigate }) => {
             <button
               type="button"
               onClick={() => go('/admin')}
-              className="hover:text-amber-300 transition-colors whitespace-nowrap font-medium"
+              className="hover:text-amber-300 transition-colors whitespace-nowrap shrink-0 font-medium"
             >
-              Admin Login
+              Admin Portal
             </button>
           </div>
         </div>
@@ -106,9 +105,9 @@ export const Header: React.FC<HeaderProps> = ({ currentRoute, onNavigate }) => {
       <div className="border-b border-slate-200 bg-white">
         <div
           ref={navRef}
-          className="max-w-[1380px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4"
+          className="max-w-[1380px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-6"
         >
-          {/* Logo Mark: Independence FMCG with tricolor wave */}
+          {/* Logo Mark: Independence FMCG */}
           <button
             type="button"
             onClick={() => go('/')}
@@ -131,15 +130,15 @@ export const Header: React.FC<HeaderProps> = ({ currentRoute, onNavigate }) => {
           {/* Desktop Navigation Links */}
           <nav
             aria-label="Primary navigation"
-            className="hidden xl:flex items-center gap-5 text-sm font-semibold text-slate-800"
+            className="hidden xl:flex items-center gap-6 text-sm font-semibold text-slate-700"
           >
             <button
               type="button"
               onClick={() => go('/')}
-              className={`px-4 py-1.5 rounded-md transition-colors whitespace-nowrap shrink-0 ${
+              className={`py-2 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
                 currentRoute === '/'
-                  ? 'bg-[#DC2626] text-white'
-                  : 'text-slate-800 hover:text-[#0F2D6B]'
+                  ? 'border-[#DC2626] text-[#0F2D6B]'
+                  : 'border-transparent hover:text-[#0F2D6B] hover:border-slate-300'
               }`}
             >
               Home
@@ -149,27 +148,31 @@ export const Header: React.FC<HeaderProps> = ({ currentRoute, onNavigate }) => {
             <div className="relative">
               <button
                 type="button"
+                aria-expanded={openMenu === 'about'}
+                aria-haspopup="true"
                 onClick={() => toggleMenu('about')}
-                className={`flex items-center gap-1 py-1.5 transition-colors whitespace-nowrap shrink-0 hover:text-[#0F2D6B] ${
-                  currentRoute === '/about' ? 'text-[#DC2626]' : ''
+                className={`flex items-center gap-1 py-2 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                  currentRoute === '/about'
+                    ? 'border-[#DC2626] text-[#0F2D6B]'
+                    : 'border-transparent hover:text-[#0F2D6B] hover:border-slate-300'
                 }`}
               >
                 <span>About Us</span>
-                <ChevronDown className="w-3.5 h-3.5" />
+                <ChevronDown className={`w-3.5 h-3.5 transition-transform ${openMenu === 'about' ? 'rotate-180' : ''}`} />
               </button>
               {openMenu === 'about' && (
-                <div className="absolute left-0 top-full mt-2 w-56 bg-white border border-slate-200 rounded-lg shadow-lg py-1.5 z-50">
+                <div className="absolute left-0 top-full mt-1.5 w-60 bg-white border border-slate-200 rounded-xl shadow-lg py-1.5 z-50">
                   <button
                     type="button"
                     onClick={() => go('/about')}
-                    className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
+                    className="w-full text-left px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 hover:text-[#0F2D6B]"
                   >
                     Company Profile &amp; Overview
                   </button>
                   <button
                     type="button"
                     onClick={() => go('/about')}
-                    className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
+                    className="w-full text-left px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 hover:text-[#0F2D6B]"
                   >
                     Vision, Mission &amp; Quality
                   </button>
@@ -181,36 +184,47 @@ export const Header: React.FC<HeaderProps> = ({ currentRoute, onNavigate }) => {
             <div className="relative">
               <button
                 type="button"
+                aria-expanded={openMenu === 'products'}
+                aria-haspopup="true"
                 onClick={() => toggleMenu('products')}
-                className={`flex items-center gap-1 py-1.5 transition-colors whitespace-nowrap shrink-0 hover:text-[#0F2D6B] ${
-                  currentRoute === '/products' ? 'text-[#DC2626]' : ''
+                className={`flex items-center gap-1 py-2 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                  currentRoute === '/products'
+                    ? 'border-[#DC2626] text-[#0F2D6B]'
+                    : 'border-transparent hover:text-[#0F2D6B] hover:border-slate-300'
                 }`}
               >
                 <span>Products</span>
-                <ChevronDown className="w-3.5 h-3.5" />
+                <ChevronDown className={`w-3.5 h-3.5 transition-transform ${openMenu === 'products' ? 'rotate-180' : ''}`} />
               </button>
               {openMenu === 'products' && (
-                <div className="absolute left-0 top-full mt-2 w-60 bg-white border border-slate-200 rounded-lg shadow-lg py-1.5 z-50">
+                <div className="absolute left-0 top-full mt-1.5 w-64 bg-white border border-slate-200 rounded-xl shadow-lg py-1.5 z-50">
                   <button
                     type="button"
                     onClick={() => go('/products', { productCategory: 'all' })}
-                    className="w-full text-left px-4 py-2 text-sm font-semibold text-[#0F2D6B] hover:bg-slate-50"
+                    className="w-full text-left px-4 py-2.5 text-sm font-semibold text-[#0F2D6B] hover:bg-slate-50"
                   >
                     All 9 FMCG Categories
                   </button>
                   <button
                     type="button"
                     onClick={() => go('/products', { productCategory: 'grocery-staples' })}
-                    className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
+                    className="w-full text-left px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 hover:text-[#0F2D6B]"
                   >
-                    Grocery, Staples &amp; Edible Oils
+                    Grocery, Staples &amp; Atta
                   </button>
                   <button
                     type="button"
-                    onClick={() => go('/products', { productCategory: 'spices-masala' })}
-                    className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
+                    onClick={() => go('/products', { productCategory: 'edible-oils' })}
+                    className="w-full text-left px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 hover:text-[#0F2D6B]"
                   >
-                    Spices, Tea &amp; Dairy Products
+                    Edible Oils &amp; Cooking Media
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => go('/products', { productCategory: 'tea-beverages' })}
+                    className="w-full text-left px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 hover:text-[#0F2D6B]"
+                  >
+                    Water, Beverages &amp; Snacks
                   </button>
                 </div>
               )}
@@ -220,43 +234,47 @@ export const Header: React.FC<HeaderProps> = ({ currentRoute, onNavigate }) => {
             <div className="relative">
               <button
                 type="button"
+                aria-expanded={openMenu === 'opportunities'}
+                aria-haspopup="true"
                 onClick={() => toggleMenu('opportunities')}
-                className={`flex items-center gap-1 py-1.5 transition-colors whitespace-nowrap shrink-0 hover:text-[#0F2D6B] ${
-                  currentRoute.startsWith('/opportunities/') ? 'text-[#DC2626]' : ''
+                className={`flex items-center gap-1 py-2 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                  currentRoute.startsWith('/opportunities/')
+                    ? 'border-[#DC2626] text-[#0F2D6B]'
+                    : 'border-transparent hover:text-[#0F2D6B] hover:border-slate-300'
                 }`}
               >
                 <span>Business Opportunities</span>
-                <ChevronDown className="w-3.5 h-3.5" />
+                <ChevronDown className={`w-3.5 h-3.5 transition-transform ${openMenu === 'opportunities' ? 'rotate-180' : ''}`} />
               </button>
               {openMenu === 'opportunities' && (
-                <div className="absolute left-0 top-full mt-2 w-64 bg-white border border-slate-200 rounded-lg shadow-lg py-1.5 z-50">
+                <div className="absolute left-0 top-full mt-1.5 w-68 bg-white border border-slate-200 rounded-xl shadow-lg py-1.5 z-50">
                   <button
                     type="button"
                     onClick={() => go('/opportunities/dealership')}
-                    className="w-full text-left px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50"
+                    className="w-full text-left px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 hover:text-[#0F2D6B]"
                   >
                     FMCG Dealership
                   </button>
                   <button
                     type="button"
-                    onClick={() => go('/opportunities/cf-agency')}
-                    className="w-full text-left px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50"
+                    onClick={() => go('/opportunities/distributorship')}
+                    className="w-full text-left px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 hover:text-[#0F2D6B]"
                   >
-                    C&amp;F Agency (Carrying &amp; Forwarding)
+                    FMCG Distributorship
                   </button>
                   <button
                     type="button"
                     onClick={() => go('/opportunities/super-stockist')}
-                    className="w-full text-left px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50"
+                    className="w-full text-left px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 hover:text-[#0F2D6B]"
                   >
                     Super Stockist
                   </button>
                   <button
                     type="button"
-                    onClick={() => go('/opportunities/distributorship')}
-                    className="w-full text-left px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50"
+                    onClick={() => go('/opportunities/cf-agency')}
+                    className="w-full text-left px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 hover:text-[#0F2D6B]"
                   >
-                    FMCG Distributorship
+                    C&amp;F Agency (Carrying &amp; Forwarding)
                   </button>
                 </div>
               )}
@@ -265,8 +283,10 @@ export const Header: React.FC<HeaderProps> = ({ currentRoute, onNavigate }) => {
             <button
               type="button"
               onClick={() => go('/investment')}
-              className={`py-1.5 transition-colors whitespace-nowrap shrink-0 hover:text-[#0F2D6B] ${
-                currentRoute === '/investment' ? 'text-[#DC2626]' : ''
+              className={`py-2 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                currentRoute === '/investment'
+                  ? 'border-[#DC2626] text-[#0F2D6B]'
+                  : 'border-transparent hover:text-[#0F2D6B] hover:border-slate-300'
               }`}
             >
               Investment
@@ -276,27 +296,31 @@ export const Header: React.FC<HeaderProps> = ({ currentRoute, onNavigate }) => {
             <div className="relative">
               <button
                 type="button"
+                aria-expanded={openMenu === 'support'}
+                aria-haspopup="true"
                 onClick={() => toggleMenu('support')}
-                className={`flex items-center gap-1 py-1.5 transition-colors whitespace-nowrap shrink-0 hover:text-[#0F2D6B] ${
-                  currentRoute === '/process' || currentRoute === '/track' ? 'text-[#DC2626]' : ''
+                className={`flex items-center gap-1 py-2 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                  currentRoute === '/process' || currentRoute === '/track'
+                    ? 'border-[#DC2626] text-[#0F2D6B]'
+                    : 'border-transparent hover:text-[#0F2D6B] hover:border-slate-300'
                 }`}
               >
                 <span>Partner Support</span>
-                <ChevronDown className="w-3.5 h-3.5" />
+                <ChevronDown className={`w-3.5 h-3.5 transition-transform ${openMenu === 'support' ? 'rotate-180' : ''}`} />
               </button>
               {openMenu === 'support' && (
-                <div className="absolute left-0 top-full mt-2 w-56 bg-white border border-slate-200 rounded-lg shadow-lg py-1.5 z-50">
+                <div className="absolute left-0 top-full mt-1.5 w-60 bg-white border border-slate-200 rounded-xl shadow-lg py-1.5 z-50">
                   <button
                     type="button"
                     onClick={() => go('/process')}
-                    className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
+                    className="w-full text-left px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 hover:text-[#0F2D6B]"
                   >
                     Application Process (9 Stages)
                   </button>
                   <button
                     type="button"
                     onClick={() => go('/track')}
-                    className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
+                    className="w-full text-left px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 hover:text-[#0F2D6B]"
                   >
                     Track Application Status
                   </button>
@@ -307,8 +331,10 @@ export const Header: React.FC<HeaderProps> = ({ currentRoute, onNavigate }) => {
             <button
               type="button"
               onClick={() => go('/contact')}
-              className={`py-1.5 transition-colors whitespace-nowrap shrink-0 hover:text-[#0F2D6B] ${
-                currentRoute === '/contact' ? 'text-[#DC2626]' : ''
+              className={`py-2 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                currentRoute === '/contact'
+                  ? 'border-[#DC2626] text-[#0F2D6B]'
+                  : 'border-transparent hover:text-[#0F2D6B] hover:border-slate-300'
               }`}
             >
               Contact Us
@@ -329,8 +355,9 @@ export const Header: React.FC<HeaderProps> = ({ currentRoute, onNavigate }) => {
             <button
               type="button"
               onClick={() => setMobileOpen((prev) => !prev)}
+              aria-expanded={mobileOpen}
               aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
-              className="xl:hidden p-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50"
+              className="xl:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50"
             >
               {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -340,34 +367,74 @@ export const Header: React.FC<HeaderProps> = ({ currentRoute, onNavigate }) => {
 
       {/* Mobile Navigation Drawer */}
       {mobileOpen && (
-        <div className="xl:hidden border-b border-slate-200 bg-white px-4 py-4 space-y-1 max-h-[80vh] overflow-y-auto">
-          {[
-            { label: 'Home', route: '/' as AppRoute },
-            { label: 'About Us', route: '/about' as AppRoute },
-            { label: 'Our Products', route: '/products' as AppRoute },
-            { label: 'FMCG Dealership', route: '/opportunities/dealership' as AppRoute },
-            { label: 'C&F Agency', route: '/opportunities/cf-agency' as AppRoute },
-            { label: 'Super Stockist', route: '/opportunities/super-stockist' as AppRoute },
-            { label: 'FMCG Distributorship', route: '/opportunities/distributorship' as AppRoute },
-            { label: 'Investment Details', route: '/investment' as AppRoute },
-            { label: 'Application Process', route: '/process' as AppRoute },
-            { label: 'Track Application', route: '/track' as AppRoute },
-            { label: 'Contact Us', route: '/contact' as AppRoute },
-            { label: 'Admin Login', route: '/admin' as AppRoute },
-          ].map((item) => (
+        <div className="xl:hidden border-b border-slate-200 bg-white px-4 py-4 space-y-4 max-h-[82vh] overflow-y-auto shadow-lg">
+          <div className="space-y-1">
+            {[
+              { label: 'Home', route: '/' as AppRoute },
+              { label: 'About Us', route: '/about' as AppRoute },
+              { label: 'Our Products', route: '/products' as AppRoute },
+              { label: 'Investment Details', route: '/investment' as AppRoute },
+              { label: '9-Stage Process', route: '/process' as AppRoute },
+              { label: 'Track Application', route: '/track' as AppRoute },
+              { label: 'Contact Us', route: '/contact' as AppRoute },
+            ].map((item) => (
+              <button
+                key={item.route}
+                type="button"
+                onClick={() => go(item.route)}
+                className={`w-full min-h-[44px] text-left px-3.5 py-2.5 rounded-lg text-sm font-semibold transition-colors ${
+                  currentRoute === item.route
+                    ? 'bg-[#0F2D6B] text-white'
+                    : 'text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="border-t border-slate-200 pt-3 space-y-1">
+            <p className="px-3.5 text-xs font-bold text-slate-400 uppercase tracking-wider">
+              Partner Opportunities
+            </p>
+            {[
+              { label: 'FMCG Dealership', route: '/opportunities/dealership' as AppRoute },
+              { label: 'FMCG Distributorship', route: '/opportunities/distributorship' as AppRoute },
+              { label: 'Super Stockist', route: '/opportunities/super-stockist' as AppRoute },
+              { label: 'C&F Agency', route: '/opportunities/cf-agency' as AppRoute },
+            ].map((item) => (
+              <button
+                key={item.route}
+                type="button"
+                onClick={() => go(item.route)}
+                className={`w-full min-h-[44px] text-left px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                  currentRoute === item.route
+                    ? 'bg-[#DC2626] text-white font-semibold'
+                    : 'text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="border-t border-slate-200 pt-3 flex items-center gap-2.5">
             <button
-              key={item.route}
               type="button"
-              onClick={() => go(item.route)}
-              className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                currentRoute === item.route
-                  ? 'bg-[#0F2D6B] text-white'
-                  : 'text-slate-700 hover:bg-slate-50'
-              }`}
+              onClick={() => go('/opportunities/dealership')}
+              className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#DC2626] text-white text-sm font-bold rounded-lg"
             >
-              {item.label}
+              <Send className="w-4 h-4" />
+              <span>Apply Now</span>
             </button>
-          ))}
+            <button
+              type="button"
+              onClick={() => go('/admin')}
+              className="min-h-[44px] px-4 py-2.5 border border-slate-300 text-slate-700 text-sm font-semibold rounded-lg"
+            >
+              Admin
+            </button>
+          </div>
         </div>
       )}
     </header>

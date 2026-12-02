@@ -18,7 +18,7 @@ import {
   DEFAULT_SAMPLE_PRODUCTS,
   DEFAULT_WEBSITE_SETTINGS,
 } from './data/seedData';
-import { getSupabaseBrowserClient } from './lib/supabase';
+import { getSupabaseBrowserClient, hydrateSupabasePublicConfig } from './lib/supabase';
 import { fetchPublicBootstrap } from './services/databaseService';
 import type {
   InvestmentSetting,
@@ -69,27 +69,27 @@ const ROUTE_SEO: Record<
     indexable: true,
   },
   '/opportunities/dealership': {
-    title: 'FMCG Dealership Opportunity – INDEPENDENCE FMCG',
+    title: 'Independence FMCG Dealership Opportunity in India | Apply',
     description:
-      'Apply for an Independence FMCG Dealership across India. Review territory availability, eligibility criteria, documents, and terms.',
+      'Apply for an Independence FMCG Dealership in India. Review verified eligibility, retail shop norms, required KYC documents, FAQs, and online registration.',
     indexable: true,
   },
   '/opportunities/cf-agency': {
-    title: 'C&F Agency Opportunity – INDEPENDENCE FMCG India',
+    title: 'Independence FMCG C&F Agency Opportunity in India | Apply',
     description:
-      'Partner with Independence FMCG as a Carrying & Forwarding (C&F) Agency. Explore warehousing scope, eligibility, and online application.',
+      'Apply for an Independence FMCG C&F Agency in India. Check state hub logistics scope, warehouse norms, verified compliance documents, FAQs, and apply online.',
     indexable: true,
   },
   '/opportunities/super-stockist': {
-    title: 'Super Stockist Opportunity – INDEPENDENCE FMCG',
+    title: 'Independence FMCG Super Stockist Opportunity | Apply Online',
     description:
-      'Become an Independence FMCG Super Stockist for regional supply distribution. Check eligibility, infrastructure norms, and application form.',
+      'Partner as an Independence FMCG Super Stockist in India. View multi-district supply scope, godown norms, verified documents, FAQs, and apply online.',
     indexable: true,
   },
   '/opportunities/distributorship': {
-    title: 'FMCG Distributorship Opportunity – INDEPENDENCE FMCG',
+    title: 'Independence FMCG Distributorship in India | Apply Online',
     description:
-      'Apply for an Independence FMCG Distributorship in your district or city. View indicative investment terms and territory openings.',
+      'Explore Independence FMCG Distributorship across India. Learn about district beat coverage, godown norms, verified KYC documents, FAQs, and apply online.',
     indexable: true,
   },
   '/investment': {
@@ -226,14 +226,24 @@ export default function App() {
 
   useEffect(() => {
     void loadPublicData();
-    const sb = getSupabaseBrowserClient();
+    let mounted = true;
     let unsubscribeAuth = () => {};
 
-    if (sb) {
+    const initAuth = async () => {
+      let sb = getSupabaseBrowserClient();
+      if (!sb) {
+        await hydrateSupabasePublicConfig();
+        sb = getSupabaseBrowserClient();
+      }
+      if (!mounted || !sb) return;
+
       void sb.auth.getSession().then(({ data }) => {
-        setUser(data.session?.user ?? null);
+        if (mounted) {
+          setUser(data.session?.user ?? null);
+        }
       });
       const { data: authListener } = sb.auth.onAuthStateChange((event, session) => {
+        if (!mounted) return;
         setUser(session?.user ?? null);
         if (event === 'PASSWORD_RECOVERY') {
           setIsPasswordRecovery(true);
@@ -246,13 +256,16 @@ export default function App() {
         }
       });
       unsubscribeAuth = () => authListener.subscription.unsubscribe();
-    }
+    };
+
+    void initAuth();
 
     const onPopState = () => {
       setRoute(resolvePathToRoute(window.location.pathname));
     };
     window.addEventListener('popstate', onPopState);
     return () => {
+      mounted = false;
       unsubscribeAuth();
       window.removeEventListener('popstate', onPopState);
     };

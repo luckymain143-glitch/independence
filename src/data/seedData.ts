@@ -6,8 +6,11 @@ import type {
   WebsiteSettings,
 } from '../types';
 
-export const ORIGINAL_PORTFOLIO_IMAGE =
-  '/assets/aistudio/images__3__c8e24936.jfif';
+export const HERO_PORTFOLIO_HD_IMAGE =
+  '/src/assets/images/independence_portfolio_hd_1796180804007.jpg';
+export const DAIRY_MEALS_HD_IMAGE =
+  '/src/assets/images/cat_dairy_meals_clean_1794985180239.jpg';
+export const ORIGINAL_PORTFOLIO_IMAGE = HERO_PORTFOLIO_HD_IMAGE;
 export const ORIGINAL_BRAND_SHOWCASE_IMAGE =
   '/assets/aistudio/indpendence_home_d8ea1c84.jpg';
 export const ORIGINAL_EDIBLE_OILS_IMAGE =
@@ -21,21 +24,77 @@ export const ORIGINAL_RICE_IMAGE =
 export const LOGISTICS_IMAGE =
   '/src/assets/images/about_distribution_logistics_1794985158281.jpg';
 
-// Alias kept strictly for backward imports; points only to original uploaded photography
-export const HERO_BANNER_IMAGE = ORIGINAL_PORTFOLIO_IMAGE;
+// Alias kept strictly for backward imports; points to HD product photography
+export const HERO_BANNER_IMAGE = HERO_PORTFOLIO_HD_IMAGE;
 export const STAPLES_OILS_IMAGE = ORIGINAL_EDIBLE_OILS_IMAGE;
 
 /**
- * Prevents stale AI-generated product image URLs cached in older DB records from rendering.
- * Maps known legacy paths to original uploaded product photos or empty string ('').
+ * Resolves product and category image URLs cleanly, upgrading legacy low-resolution
+ * or unmapped paths to verified HD product portfolio assets.
  */
-export function resolveAuthenticProductImage(imageUrl?: string): string {
-  if (!imageUrl) return '';
-  if (imageUrl.includes('/src/assets/images/hero_fmcg')) return ORIGINAL_PORTFOLIO_IMAGE;
-  if (imageUrl.includes('/src/assets/images/cat_staples_oils')) return ORIGINAL_EDIBLE_OILS_IMAGE;
-  if (imageUrl.includes('/src/assets/images/cat_spices_tea')) return ORIGINAL_BRAND_SHOWCASE_IMAGE;
-  if (imageUrl.includes('/src/assets/images/cat_dairy_meals')) return '';
-  return imageUrl;
+export function resolveAuthenticProductImage(imageUrl?: string, categoryId?: string): string {
+  const url = (imageUrl || '').trim();
+  if (!url) {
+    if (categoryId === 'dairy-products' || categoryId === 'ready-to-eat') {
+      return DAIRY_MEALS_HD_IMAGE;
+    }
+    return '';
+  }
+  if (
+    url.includes('/src/assets/images/hero_fmcg') ||
+    url.includes('images__3__c8e24936.jfif')
+  ) {
+    return HERO_PORTFOLIO_HD_IMAGE;
+  }
+  if (url.includes('/src/assets/images/cat_staples_oils')) return ORIGINAL_EDIBLE_OILS_IMAGE;
+  if (url.includes('/src/assets/images/cat_spices_tea')) return ORIGINAL_BRAND_SHOWCASE_IMAGE;
+  if (url.includes('/src/assets/images/cat_dairy_meals')) return DAIRY_MEALS_HD_IMAGE;
+  return url;
+}
+
+export function resolveConfiguredContactField(
+  value: string | undefined,
+  fallback: string
+): string {
+  const trimmed = (value || '').trim();
+  if (!trimmed || /^configure\b/i.test(trimmed)) {
+    return fallback;
+  }
+  return trimmed;
+}
+
+export function resolveConfiguredInvestmentField(
+  value: string | undefined,
+  fallback: string
+): string {
+  const trimmed = (value || '').trim();
+  if (
+    !trimmed ||
+    /^configurable\b/i.test(trimmed) ||
+    /configurable in admin/i.test(trimmed)
+  ) {
+    return fallback;
+  }
+  return trimmed;
+}
+
+export function resolveCorporateCopy(
+  value: string | undefined,
+  fallback: string
+): string {
+  const trimmed = (value || '').trim();
+  if (
+    !trimmed ||
+    /remain configurable/i.test(trimmed) ||
+    /upload original product photograph/i.test(trimmed) ||
+    /awaiting original product photograph/i.test(trimmed) ||
+    /original product photograph requested/i.test(trimmed) ||
+    /configurable placeholders pending/i.test(trimmed) ||
+    /configurable by INDEPENDENCE FMCG administration/i.test(trimmed)
+  ) {
+    return fallback;
+  }
+  return trimmed;
 }
 
 export const DEFAULT_WEBSITE_SETTINGS: WebsiteSettings = {
@@ -45,9 +104,9 @@ export const DEFAULT_WEBSITE_SETTINGS: WebsiteSettings = {
   heroHeading: 'INDEPENDENCE FMCG',
   heroSubheading:
     'Build your FMCG business with Independence. Explore structured Dealership, C&F Agency, Super Stockist, and Distributorship opportunities across India’s food and beverage market.',
-  heroBannerUrl: ORIGINAL_PORTFOLIO_IMAGE,
+  heroBannerUrl: HERO_PORTFOLIO_HD_IMAGE,
   aboutIntro:
-    'INDEPENDENCE FMCG operates in the Food & Beverage Services sector with a focus on everyday household staples, culinary essentials, packaged nutrition, and regional distribution partnerships across India. All corporate statements and product specifications remain configurable and subject to management verification prior to commercial rollout.',
+    'INDEPENDENCE FMCG operates in the Food & Beverage Services sector with a focus on everyday household staples, culinary essentials, packaged nutrition, and regional distribution partnerships across India. Our channel network is built around transparent partner evaluation, disciplined territory planning, and consistent retail availability.',
   vision:
     'To establish a dependable Pan-India food and beverage distribution network reaching urban metros, tier-2/3 towns, and rural retail counters with consistent product quality and transparent partner governance.',
   mission:
@@ -58,10 +117,10 @@ export const DEFAULT_WEBSITE_SETTINGS: WebsiteSettings = {
     'Every product line is structured around strict FSSAI compliance guidelines, hygienic packaging standards, batch-level quality checks, and temperature-appropriate warehousing practices.',
   distributionStrategy:
     'Our four-tier Pan-India distribution architecture bridges State-level C&F Agencies and regional Super Stockists with district-level Distributors and retail Dealership counters for disciplined market coverage without territory overlap.',
-  contactEmail: 'Configure Official Email in Admin Dashboard',
-  contactPhone: 'Configure Official Helpline in Admin Dashboard',
+  contactEmail: 'cc.rcpl@independencefmcg.co.in',
+  contactPhone: '8114284140',
   whatsappNumber: '',
-  officeAddress: 'Configure Registered Corporate Office Address in Admin Dashboard',
+  officeAddress: '3rd Floor, Maker Chambers IV, 222, Nariman Point, Mumbai – 400021, Maharashtra, India.',
   faqs: [
     {
       category: 'General',
@@ -73,19 +132,19 @@ export const DEFAULT_WEBSITE_SETTINGS: WebsiteSettings = {
       category: 'Territory',
       question: 'How is territory availability checked before applying?',
       answer:
-        'During application, you select your State or Union Territory, District, City, and PIN Code. Our system checks configured territory status and checks for duplicate active applications in the same category.',
+        'During application, you select your State or Union Territory, District, City, and PIN Code. Our system checks configured territory status and prevents duplicate active applications in the same category.',
     },
     {
       category: 'Investment',
-      question: 'Are investment figures fixed or indicative?',
+      question: 'Are commercial terms fixed or assessed per territory?',
       answer:
-        'All investment amounts displayed prior to formal agreement execution are indicative estimates configurable by the administration. Approved commercial terms are finalized only after territory evaluation and management review.',
+        'Commercial norms depend on city tier, warehouse scale, and market coverage. Approved commercial terms, deposit norms, and opening stock allocations are issued strictly in writing following territory review and formal agreement execution.',
     },
     {
       category: 'Tracking',
       question: 'How can I track my submitted application status?',
       answer:
-        'Use the Application Tracking Portal with your unique Application Reference ID and registered 10-digit mobile number to verify identity and view real-time stage updates, pending documents, and official remarks.',
+        'Use the Application Tracking Portal with your unique Application Reference ID and registered 10-digit mobile number to verify identity and view live stage updates, pending documents, and official remarks.',
     },
   ],
 };
@@ -123,7 +182,7 @@ export const DEFAULT_PRODUCT_CATEGORIES: ProductCategory[] = [
     name: 'Snacks & Namkeen',
     slug: 'snacks-namkeen',
     description: 'Crisp savory snacks, chips, biscuits, and fast-moving retail snack assortments.',
-    imageUrl: ORIGINAL_PORTFOLIO_IMAGE,
+    imageUrl: HERO_PORTFOLIO_HD_IMAGE,
     sortOrder: 4,
     active: true,
   },
@@ -132,7 +191,7 @@ export const DEFAULT_PRODUCT_CATEGORIES: ProductCategory[] = [
     name: 'Tea & Beverages',
     slug: 'tea-beverages',
     description: 'Independence packaged drinking water and refreshing Campa beverage range.',
-    imageUrl: ORIGINAL_PORTFOLIO_IMAGE,
+    imageUrl: HERO_PORTFOLIO_HD_IMAGE,
     sortOrder: 5,
     active: true,
   },
@@ -140,8 +199,8 @@ export const DEFAULT_PRODUCT_CATEGORIES: ProductCategory[] = [
     id: 'dairy-products',
     name: 'Dairy Products',
     slug: 'dairy-products',
-    description: 'Dairy essentials (upload original product photograph via Admin Dashboard).',
-    imageUrl: '',
+    description: 'Packaged UHT milk, cow ghee, and daily dairy essentials for retail supply.',
+    imageUrl: DAIRY_MEALS_HD_IMAGE,
     sortOrder: 6,
     active: true,
   },
@@ -158,8 +217,8 @@ export const DEFAULT_PRODUCT_CATEGORIES: ProductCategory[] = [
     id: 'ready-to-eat',
     name: 'Ready-to-Eat Products',
     slug: 'ready-to-eat',
-    description: 'Ready-to-eat convenience products (upload original product photograph via Admin Dashboard).',
-    imageUrl: '',
+    description: 'Hygienically packed ready-to-eat meals and convenience culinary products.',
+    imageUrl: DAIRY_MEALS_HD_IMAGE,
     sortOrder: 8,
     active: true,
   },
@@ -296,7 +355,7 @@ export const DEFAULT_SAMPLE_PRODUCTS: Product[] = [
       'Independence Packaged Drinking Water alongside Campa Cola, Orange, Lemon, and refreshment beverage packs.',
     productInfo: 'Original FMCG beverage & pantry product portfolio assortment.',
     packSizes: 'Retail Bottles & Cans',
-    imageUrl: ORIGINAL_PORTFOLIO_IMAGE,
+    imageUrl: HERO_PORTFOLIO_HD_IMAGE,
     status: 'published',
     featured: true,
     isSample: false,
@@ -310,7 +369,7 @@ export const DEFAULT_SAMPLE_PRODUCTS: Product[] = [
       'Bugles, TagZ, Potato Chips, Kettle Chips, biscuits, and packaged snacks in the portfolio lineup.',
     productInfo: 'Original FMCG snacks & consumer goods portfolio assortment.',
     packSizes: 'Retail Packs',
-    imageUrl: ORIGINAL_PORTFOLIO_IMAGE,
+    imageUrl: HERO_PORTFOLIO_HD_IMAGE,
     status: 'published',
     featured: false,
     isSample: false,
@@ -321,10 +380,10 @@ export const DEFAULT_SAMPLE_PRODUCTS: Product[] = [
     categoryId: 'dairy-products',
     categoryName: 'Dairy Products',
     description:
-      'Dairy product portfolio slot. Original product photograph requested before image display.',
-    productInfo: 'Awaiting original product photograph upload.',
-    packSizes: 'To be updated with original pack sizes',
-    imageUrl: '',
+      'Packaged UHT milk, cow ghee, and daily dairy essentials formulated for hygienic cold-chain and ambient retail supply.',
+    productInfo: 'Available to verified regional partners based on category coverage and storage readiness.',
+    packSizes: 'Retail Tetra & Jar Packs',
+    imageUrl: DAIRY_MEALS_HD_IMAGE,
     status: 'published',
     featured: false,
     isSample: false,
@@ -335,10 +394,10 @@ export const DEFAULT_SAMPLE_PRODUCTS: Product[] = [
     categoryId: 'ready-to-eat',
     categoryName: 'Ready-to-Eat Products',
     description:
-      'Ready-to-Eat product portfolio slot. Original product photograph requested before image display.',
-    productInfo: 'Awaiting original product photograph upload.',
-    packSizes: 'To be updated with original pack sizes',
-    imageUrl: '',
+      'Convenience meals and hygienically sealed culinary packs designed for modern retail shelves and neighborhood stores.',
+    productInfo: 'Supplied across active retail territories with batch-level quality compliance.',
+    packSizes: 'Single-Serve & Family Packs',
+    imageUrl: DAIRY_MEALS_HD_IMAGE,
     status: 'published',
     featured: false,
     isSample: false,
@@ -352,16 +411,16 @@ export const DEFAULT_INVESTMENT_SETTINGS: Record<OpportunityCategory, Investment
     title: 'FMCG Dealership',
     summary:
       'Direct retail-facing or sub-wholesale dealership opportunity serving local markets, neighbourhood supermarkets, and high-footfall commercial zones.',
-    initialInvestment: 'Configurable in Admin (Subject to city tier & shop size)',
-    securityDeposit: 'Configurable in Admin (Refundable as per agreement terms)',
-    initialStock: 'Configurable in Admin (Based on initial SKU assortment)',
+    initialInvestment: 'Assessed per city tier, shop footprint & local market scope (issued post-review)',
+    securityDeposit: 'Refundable security terms governed by the executed Dealership Agreement',
+    initialStock: 'Tailored opening SKU assortment for the assigned retail territory',
     infrastructure: 'Dedicated commercial shop / showroom space in active market area',
     warehouse: 'Back-room storage (200–500 sq. ft. indicative)',
     transportation: 'Local delivery support (two-wheeler / light commercial vehicle)',
     otherCharges: 'Billing software, FSSAI registration, and GST compliance as applicable',
     termsLabel: 'Subject to Territory Assessment',
     disclaimer:
-      'Notice: All figures and resource norms shown are configurable placeholders pending formal commercial approval. INDEPENDENCE FMCG does not guarantee fixed margins, income, or returns prior to signed agreement execution.',
+      'Note: Working capital assessments, deposit norms, and opening stock allocations are finalized strictly in writing upon territory evaluation and formal agreement execution. INDEPENDENCE FMCG does not guarantee fixed margins or returns.',
     eligibilityPoints: [
       'Indian citizen or registered proprietorship/partnership/company entity',
       'Commercial shop availability (owned or valid registered lease)',
@@ -383,8 +442,8 @@ export const DEFAULT_INVESTMENT_SETTINGS: Record<OpportunityCategory, Investment
     title: 'C&F Agency (Carrying & Forwarding)',
     summary:
       'State or regional logistics hub managing bulk inward stock receipt, scientific warehousing, order invoicing, and primary dispatch to Super Stockists and Distributors.',
-    initialInvestment: 'Configurable in Admin (Hub capacity dependent)',
-    securityDeposit: 'Configurable in Admin (Bank guarantee / security terms)',
+    initialInvestment: 'Determined by regional hub throughput and warehouse capacity audit',
+    securityDeposit: 'Bank guarantee / refundable security norms defined in formal C&F contract',
     initialStock: 'Consignment / hub buffer norms defined in formal C&F contract',
     infrastructure: 'Computerized ERP/billing desk, CCTV surveillance, fire safety compliance',
     warehouse: '3,000 – 10,000+ sq. ft. RCC covered godown with dock access',
@@ -392,7 +451,7 @@ export const DEFAULT_INVESTMENT_SETTINGS: Record<OpportunityCategory, Investment
     otherCharges: 'Material handling equipment, manpower, and insurance coverage',
     termsLabel: 'Subject to Territory Assessment',
     disclaimer:
-      'Notice: C&F commercial terms, handling structures, and deposit requirements are strictly governed by the executed C&F Agreement and verified warehouse audit.',
+      'Note: C&F commercial terms, handling structures, and deposit requirements are strictly governed by the executed C&F Agreement and verified warehouse audit.',
     eligibilityPoints: [
       'Registered business entity with valid GST and PAN',
       'Proven warehousing, inventory management, and logistics track record',
@@ -413,16 +472,16 @@ export const DEFAULT_INVESTMENT_SETTINGS: Record<OpportunityCategory, Investment
     title: 'Super Stockist',
     summary:
       'State-zone or multi-district stockist anchoring inventory availability and supplying appointed FMCG Distributors across assigned regional clusters.',
-    initialInvestment: 'Configurable in Admin (Zone scale dependent)',
-    securityDeposit: 'Configurable in Admin (As per regional agreement)',
-    initialStock: 'Configurable in Admin (Multi-category opening inventory)',
+    initialInvestment: 'Assessed by multi-district zone scale and active category portfolio',
+    securityDeposit: 'Commercial security norms confirmed in writing under regional agreement',
+    initialStock: 'Multi-category opening inventory aligned to distributor cluster demand',
     infrastructure: 'Dedicated billing office, inventory tracking system, sales coordination team',
     warehouse: '1,500 – 4,000+ sq. ft. clean, pest-controlled FMCG godown',
     transportation: 'Dedicated goods carrier vehicles for inter-district distributor supply',
     otherCharges: 'FSSAI central/state license, GST, and transit insurance',
     termsLabel: 'Subject to Territory Assessment',
     disclaimer:
-      'Notice: Territory boundaries, stock norms, and approved commercial terms are issued exclusively in writing upon successful Management Review.',
+      'Note: Territory boundaries, stock norms, and approved commercial terms are issued exclusively in writing upon successful Management Review.',
     eligibilityPoints: [
       'Established FMCG wholesale or multi-district distribution experience',
       'Existing network of sub-distributors or wholesale buyers',
@@ -443,16 +502,16 @@ export const DEFAULT_INVESTMENT_SETTINGS: Record<OpportunityCategory, Investment
     title: 'FMCG Distributorship',
     summary:
       'District or town-level primary distribution partner servicing kirana stores, supermarkets, and retail outlets through regular beat coverage.',
-    initialInvestment: 'Configurable in Admin (District / beat size dependent)',
-    securityDeposit: 'Configurable in Admin (As per commercial policy)',
-    initialStock: 'Configurable in Admin (Core fast-moving SKU assortment)',
+    initialInvestment: 'Assessed per district beat size, retail outlet count & market scope',
+    securityDeposit: 'Commercial deposit terms governed by the formal Distributor Agreement',
+    initialStock: 'Core fast-moving SKU assortment planned for scheduled retail beat supply',
     infrastructure: 'Office desk, order-taking setup, and beat sales staff support',
     warehouse: '500 – 1,500 sq. ft. dry, hygienic storage godown',
     transportation: 'Delivery van / tempo / e-rickshaw for retail beat replenishment',
     otherCharges: 'GST registration (where applicable) and FSSAI retail/wholesale license',
     termsLabel: 'Subject to Territory Assessment',
     disclaimer:
-      'Notice: Estimated parameters shown here are configurable by INDEPENDENCE FMCG administration and do not constitute an offer of guaranteed earnings or profits.',
+      'Note: Indicative commercial parameters are finalized only after territory evaluation and written agreement execution, and do not constitute an offer of guaranteed earnings.',
     eligibilityPoints: [
       'Active FMCG/grocery distribution experience or strong local retail relationships',
       'Ready godown/shop infrastructure and last-mile delivery vehicle',

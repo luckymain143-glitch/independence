@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Package, Search, X } from 'lucide-react';
+import { ArrowRight, Maximize2, Package, Search, X } from 'lucide-react';
 import { resolveAuthenticProductImage } from '../data/seedData';
 import type { Product, ProductCategory } from '../types';
 import type { AppRoute, NavigateOptions } from './Header';
@@ -20,6 +20,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const [activeCat, setActiveCat] = useState<string>(initialCategory || 'all');
   const [search, setSearch] = useState('');
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (
@@ -32,12 +33,23 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     }
   }, [initialCategory, categories]);
 
-  const hasSampleProducts = products.some((p) => p.isSample);
+  useEffect(() => {
+    if (!selectedProduct) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedProduct(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedProduct]);
+
+  const publishedProducts = useMemo(
+    () => products.filter((p) => p.status === 'published'),
+    [products]
+  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return products.filter((p) => {
-      if (p.status !== 'published') return false;
+    return publishedProducts.filter((p) => {
       const catOk = activeCat === 'all' || p.categoryId === activeCat;
       const searchOk =
         !q ||
@@ -46,63 +58,66 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         p.description.toLowerCase().includes(q);
       return catOk && searchOk;
     });
-  }, [products, activeCat, search]);
+  }, [publishedProducts, activeCat, search]);
 
   const selectedProductImage = selectedProduct
-    ? resolveAuthenticProductImage(selectedProduct.imageUrl)
+    ? resolveAuthenticProductImage(selectedProduct.imageUrl, selectedProduct.categoryId)
     : '';
 
   return (
     <div className="bg-slate-50 min-h-[75vh]">
-      <div className="bg-white border-b border-slate-200 py-10">
+      <div className="bg-[#0F2447] text-white py-12 border-b border-slate-800">
         <div className="max-w-[1360px] mx-auto px-4 sm:px-6 flex flex-col md:flex-row md:items-end justify-between gap-6">
           <div>
-            <p className="text-xs font-semibold tracking-wider text-[#EA580C] mb-2">
-              FOOD &amp; BEVERAGE CATALOGUE
+            <p className="text-xs font-semibold tracking-wider text-amber-300 mb-2">
+              FOOD &amp; BEVERAGE PORTFOLIO
             </p>
-            <h1 className="font-display text-3xl sm:text-4xl font-bold text-[#0F2447] mb-2">
+            <h1 className="font-display text-3xl sm:text-4xl font-bold mb-2 text-balance">
               Our FMCG Products
             </h1>
-            <p className="text-sm text-slate-600 max-w-2xl">
-              Explore our authentic Independence product range presented with original, unmodified
-              product packaging photography for retail and Pan-India channel distribution.
+            <p className="text-sm text-slate-200 max-w-2xl leading-relaxed">
+              Explore our Independence staples, edible oils, snacks, beverages, dairy, and daily
+              essentials structured for Pan-India retail and wholesale distribution.
             </p>
           </div>
 
           <div className="relative w-full md:w-80">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
+              aria-label="Search FMCG products"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search products or categories..."
-              className="w-full pl-9 pr-3 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F2447]"
+              className="w-full pl-9 pr-9 py-2.5 text-sm text-slate-900 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-300"
             />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         </div>
       </div>
 
       <div className="max-w-[1360px] mx-auto px-4 sm:px-6 py-10 space-y-8">
-        {hasSampleProducts && (
-          <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-xs text-amber-900">
-            <strong>Configurable Catalogue Notice:</strong> Representative entries are shown.
-            Authorized administrators can manage SKUs and original product images anytime from the
-            Admin Dashboard.
-          </div>
-        )}
-
-        {/* Category Segmented Tabs */}
-        <div className="flex flex-wrap gap-2">
+        {/* Category Segmented Filter Bar */}
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setActiveCat('all')}
-            className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors ${
+            className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
               activeCat === 'all'
-                ? 'bg-[#0F2447] text-white'
-                : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                ? 'bg-[#0F2447] text-white shadow-sm'
+                : 'bg-white border border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-100'
             }`}
           >
-            All Categories ({products.filter((p) => p.status === 'published').length})
+            All Categories ({publishedProducts.length})
           </button>
           {categories
             .filter((c) => c.active)
@@ -111,10 +126,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 key={cat.id}
                 type="button"
                 onClick={() => setActiveCat(cat.id)}
-                className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors ${
+                className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
                   activeCat === cat.id
-                    ? 'bg-[#0F2447] text-white'
-                    : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                    ? 'bg-[#0F2447] text-white shadow-sm'
+                    : 'bg-white border border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-100'
                 }`}
               >
                 {cat.name}
@@ -136,7 +151,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 setActiveCat('all');
                 setSearch('');
               }}
-              className="px-4 py-2 bg-[#0F2447] text-white text-xs font-semibold rounded-lg"
+              className="px-4 py-2 bg-[#0F2447] text-white text-xs font-semibold rounded-lg hover:bg-[#173566] transition-colors"
             >
               Show All Products
             </button>
@@ -144,37 +159,52 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {filtered.map((prod) => {
-              const imgSrc = resolveAuthenticProductImage(prod.imageUrl);
+              const imgSrc = resolveAuthenticProductImage(prod.imageUrl, prod.categoryId);
+              const showFallback = !imgSrc || failedImages[prod.id];
               return (
                 <div
                   key={prod.id}
-                  className="bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col justify-between"
+                  className="group bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col justify-between hover:border-[#0F2447] hover:shadow-md transition-all"
                 >
                   <div>
-                    <div className="h-80 bg-white border-b border-slate-100 p-4 flex items-center justify-center">
-                      {imgSrc ? (
-                        <img
-                          src={imgSrc}
-                          alt={prod.name}
-                          loading="lazy"
-                          referrerPolicy="no-referrer"
-                          className="max-w-full max-h-full w-auto h-auto object-contain"
-                        />
+                    <button
+                      type="button"
+                      onClick={() => setSelectedProduct(prod)}
+                      aria-label={`Inspect ${prod.name}`}
+                      className="relative w-full h-80 bg-gradient-to-b from-slate-50 to-white border-b border-slate-100 p-4 flex items-center justify-center overflow-hidden cursor-zoom-in"
+                    >
+                      {!showFallback ? (
+                        <>
+                          <img
+                            src={imgSrc}
+                            alt={prod.name}
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                            onError={() =>
+                              setFailedImages((prev) => ({ ...prev, [prod.id]: true }))
+                            }
+                            className="max-w-full max-h-full w-auto h-auto object-contain group-hover:scale-[1.02] transition-transform duration-200"
+                          />
+                          <span className="absolute bottom-3 right-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white/95 border border-slate-200 shadow-sm text-[11px] font-semibold text-[#0F2447] opacity-90 group-hover:bg-[#0F2447] group-hover:text-white transition-colors">
+                            <Maximize2 className="w-3 h-3" />
+                            <span>Inspect</span>
+                          </span>
+                        </>
                       ) : (
-                        <div className="w-full h-full rounded-lg border-2 border-dashed border-slate-200 bg-slate-50 flex flex-col items-center justify-center text-center p-6">
-                          <Package className="w-10 h-10 text-slate-400 mb-2" />
-                          <p className="text-xs font-bold text-slate-700">
-                            Original Product Image Unavailable
+                        <div className="w-full h-full rounded-lg bg-gradient-to-br from-slate-50 to-slate-100 border border-slate-200 flex flex-col items-center justify-center text-center p-6">
+                          <Package className="w-10 h-10 text-[#0F2447] mb-2" />
+                          <p className="font-display text-sm font-bold text-[#0F2447]">
+                            {prod.categoryName}
                           </p>
-                          <p className="text-xs text-slate-500 mt-1 max-w-[220px]">
-                            Please provide the original photograph for {prod.categoryName}.
+                          <p className="text-xs text-slate-600 mt-1 max-w-[220px]">
+                            {prod.name}
                           </p>
                         </div>
                       )}
-                    </div>
+                    </button>
                     <div className="p-5">
-                      <div className="flex items-center gap-2 text-xs text-slate-500 mb-1.5">
-                        <span>{prod.categoryName}</span>
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 mb-1.5">
+                        <span className="font-semibold text-[#EA580C]">{prod.categoryName}</span>
                         {prod.packSizes && (
                           <>
                             <span aria-hidden="true">·</span>
@@ -182,28 +212,29 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                           </>
                         )}
                       </div>
-                      <h3 className="font-display text-lg font-bold text-[#0F2447] mb-2">
+                      <h2 className="font-display text-lg font-bold text-[#0F2447] mb-2">
                         {prod.name}
-                      </h3>
-                      <p className="text-sm text-slate-600 leading-relaxed mb-4">
+                      </h2>
+                      <p className="text-sm text-slate-600 leading-relaxed mb-2">
                         {prod.description}
                       </p>
                     </div>
                   </div>
-                  <div className="px-5 pb-5 flex items-center justify-between gap-3 border-t border-slate-100 pt-3">
+                  <div className="px-5 pb-5 flex items-center justify-between gap-3 border-t border-slate-100 pt-3.5">
                     <button
                       type="button"
                       onClick={() => setSelectedProduct(prod)}
-                      className="text-xs font-semibold text-[#0F2447] hover:text-[#EA580C]"
+                      className="text-xs font-semibold text-[#0F2447] hover:text-[#EA580C] transition-colors"
                     >
                       Product Specifications
                     </button>
                     <button
                       type="button"
                       onClick={() => onNavigate('/opportunities/distributorship')}
-                      className="text-xs font-semibold text-[#15803D] hover:underline"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#15803D] hover:underline"
                     >
-                      Become a Distributor →
+                      <span>Partner Enquiry</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </div>
@@ -216,69 +247,77 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       {/* Product Detail Modal */}
       {selectedProduct && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-900/70 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
+          aria-label={selectedProduct.name}
+          onClick={() => setSelectedProduct(null)}
         >
-          <div className="bg-white rounded-xl border border-slate-200 max-w-2xl w-full overflow-hidden max-h-[92vh] overflow-y-auto">
+          <div
+            className="bg-white rounded-2xl border border-slate-200 max-w-2xl w-full overflow-hidden max-h-[92vh] overflow-y-auto shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
-              <h3 className="font-display text-lg font-bold text-[#0F2447]">
-                {selectedProduct.name}
-              </h3>
+              <div>
+                <p className="text-xs font-semibold text-[#EA580C]">
+                  {selectedProduct.categoryName}
+                </p>
+                <h3 className="font-display text-lg font-bold text-[#0F2447]">
+                  {selectedProduct.name}
+                </h3>
+              </div>
               <button
                 type="button"
                 onClick={() => setSelectedProduct(null)}
                 aria-label="Close product modal"
-                className="p-1 rounded-lg hover:bg-slate-100"
+                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
             <div className="p-6 space-y-4">
-              {selectedProductImage ? (
-                <div className="bg-white border border-slate-200 rounded-lg p-3 flex items-center justify-center max-h-[440px]">
+              {selectedProductImage && !failedImages[selectedProduct.id] ? (
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex items-center justify-center max-h-[440px]">
                   <img
                     src={selectedProductImage}
                     alt={selectedProduct.name}
                     referrerPolicy="no-referrer"
-                    className="max-h-[400px] w-auto max-w-full object-contain"
+                    className="max-h-[400px] w-auto max-w-full object-contain rounded-lg"
                   />
                 </div>
               ) : (
-                <div className="h-56 rounded-lg border-2 border-dashed border-slate-200 bg-slate-50 flex flex-col items-center justify-center text-center p-6">
-                  <Package className="w-10 h-10 text-slate-400 mb-2" />
-                  <p className="text-xs font-bold text-slate-700">
-                    Original Product Image Unavailable
+                <div className="h-56 rounded-xl border border-slate-200 bg-slate-50 flex flex-col items-center justify-center text-center p-6">
+                  <Package className="w-10 h-10 text-[#0F2447] mb-2" />
+                  <p className="font-display text-sm font-bold text-[#0F2447]">
+                    {selectedProduct.categoryName}
                   </p>
-                  <p className="text-xs text-slate-500 mt-1">
-                    Please provide the original product photograph for this SKU.
-                  </p>
+                  <p className="text-xs text-slate-600 mt-1">{selectedProduct.name}</p>
                 </div>
               )}
-              <div className="flex flex-wrap gap-3 text-xs text-slate-600">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
                 <span>Category: {selectedProduct.categoryName}</span>
                 {selectedProduct.packSizes && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span>Pack Sizes: {selectedProduct.packSizes}</span>
+                    <span className="font-mono-tabular">
+                      Pack Sizes: {selectedProduct.packSizes}
+                    </span>
                   </>
                 )}
-                <span aria-hidden="true">·</span>
-                <span>Status: {selectedProduct.status}</span>
               </div>
               <p className="text-sm text-slate-700 leading-relaxed">
                 {selectedProduct.description}
               </p>
               {selectedProduct.productInfo && (
-                <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700">
+                <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 leading-relaxed">
                   <strong>Product Information:</strong> {selectedProduct.productInfo}
                 </div>
               )}
-              <div className="pt-2 flex justify-end gap-3">
+              <div className="pt-2 flex flex-wrap justify-end gap-3 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => setSelectedProduct(null)}
-                  className="px-4 py-2 border border-slate-300 text-xs font-semibold rounded-lg"
+                  className="px-4 py-2 border border-slate-300 text-xs font-semibold text-slate-700 rounded-lg hover:bg-slate-50"
                 >
                   Close
                 </button>
@@ -288,9 +327,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     setSelectedProduct(null);
                     onNavigate('/contact');
                   }}
-                  className="px-4 py-2 bg-[#0F2447] text-white text-xs font-semibold rounded-lg"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0F2447] text-white text-xs font-semibold rounded-lg hover:bg-[#173566]"
                 >
-                  Enquire About This Category
+                  <span>Enquire About This Category</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>

@@ -1,4 +1,5 @@
 import React from 'react';
+import { DEFAULT_WEBSITE_SETTINGS, resolveConfiguredContactField } from '../data/seedData';
 import type { WebsiteSettings } from '../types';
 import type { AppRoute } from './Header';
 
@@ -136,9 +137,42 @@ export const Footer: React.FC<FooterProps> = ({ settings, onNavigate }) => {
             Corporate Office &amp; Support
           </h4>
           <div className="space-y-2.5 text-sm text-slate-300">
-            <p>{settings.officeAddress || 'Configure Corporate Office Address in Admin Dashboard'}</p>
-            <p>Email: {settings.contactEmail || 'Configure in Admin Dashboard'}</p>
-            <p>Phone: {settings.contactPhone || 'Configure in Admin Dashboard'}</p>
+            <p>
+              {resolveConfiguredContactField(
+                settings.officeAddress,
+                DEFAULT_WEBSITE_SETTINGS.officeAddress || ''
+              )}
+            </p>
+            <p>
+              Email:{' '}
+              <a
+                href={`mailto:${resolveConfiguredContactField(
+                  settings.contactEmail,
+                  DEFAULT_WEBSITE_SETTINGS.contactEmail || ''
+                )}`}
+                className="hover:text-white underline-offset-2 hover:underline break-all"
+              >
+                {resolveConfiguredContactField(
+                  settings.contactEmail,
+                  DEFAULT_WEBSITE_SETTINGS.contactEmail || ''
+                )}
+              </a>
+            </p>
+            <p>
+              Phone:{' '}
+              <a
+                href={`tel:${resolveConfiguredContactField(
+                  settings.contactPhone,
+                  DEFAULT_WEBSITE_SETTINGS.contactPhone || ''
+                ).replace(/[^+\d]/g, '')}`}
+                className="hover:text-white underline-offset-2 hover:underline font-mono-tabular"
+              >
+                {resolveConfiguredContactField(
+                  settings.contactPhone,
+                  DEFAULT_WEBSITE_SETTINGS.contactPhone || ''
+                )}
+              </a>
+            </p>
             <button
               type="button"
               onClick={() => onNavigate('/contact')}
@@ -151,12 +185,14 @@ export const Footer: React.FC<FooterProps> = ({ settings, onNavigate }) => {
       </div>
 
       <div className="border-t border-slate-800">
-        <div className="max-w-[1360px] mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-400">
+        <div className="max-w-[1360px] mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-400 text-center sm:text-left">
           <p>
             &copy; {new Date().getFullYear()} {settings.companyName}. Private commercial entity. All
-            commercial terms are governed by formal agreement.
+            commercial terms are governed by formal written agreement.
           </p>
-          <p>Pan-India Coverage: 28 States · 8 Union Territories</p>
+          <p className="font-medium text-slate-300">
+            Pan-India Coverage · 28 States &amp; 8 Union Territories
+          </p>
         </div>
       </div>
     </footer>

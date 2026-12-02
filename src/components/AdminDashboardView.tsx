@@ -20,7 +20,7 @@ import {
   ORIGINAL_PULSES_SUGAR_SALT_IMAGE,
   ORIGINAL_RICE_IMAGE,
 } from '../data/seedData';
-import { getSupabasePublicConfig } from '../lib/supabase';
+import { getSupabasePublicConfig, hydrateSupabasePublicConfig } from '../lib/supabase';
 import {
   deleteProductDb,
   deleteTerritoryDb,
@@ -114,6 +114,22 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [newRecoveryPassword, setNewRecoveryPassword] = useState('');
   const [confirmRecoveryPassword, setConfirmRecoveryPassword] = useState('');
   const [authSubmitting, setAuthSubmitting] = useState(false);
+  const [supabaseClientReady, setSupabaseClientReady] = useState<boolean>(
+    () => getSupabasePublicConfig().configured
+  );
+
+  useEffect(() => {
+    if (supabaseClientReady) return;
+    let active = true;
+    void hydrateSupabasePublicConfig().then((cfg) => {
+      if (active && cfg.configured) {
+        setSupabaseClientReady(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [supabaseClientReady]);
 
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [loadingData, setLoadingData] = useState(false);
@@ -349,6 +365,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       await updateAdminPassword(newRecoveryPassword);
       setNewRecoveryPassword('');
       setConfirmRecoveryPassword('');
+      if (window.location.hash || window.location.search.includes('type=recovery')) {
+        window.history.replaceState(null, '', '/admin');
+      }
       onClearPasswordRecovery?.();
       await verifyAndLoadAdmin();
       setStatusBanner('Administrator password updated via Supabase Auth.');
@@ -619,7 +638,6 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
   // 1. Login Gate (Supabase Email + Password Only; Public Registration Disabled)
   if (!user) {
-    const supabaseClientReady = getSupabasePublicConfig().configured;
     return (
       <div className="min-h-[75vh] bg-slate-50 flex items-center justify-center p-6">
         <div className="max-w-md w-full bg-white border border-slate-200 rounded-xl p-8 space-y-6">

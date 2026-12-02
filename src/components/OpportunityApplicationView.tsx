@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, FileText, Trash2, Upload } from 'lucide-react';
+import { ArrowRight, CheckCircle2, FileText, HelpCircle, Trash2, Upload } from 'lucide-react';
+import { OPPORTUNITY_SEO_CONTENT } from '../data/opportunitySeoContent';
 import { submitPartnerApplicationDb, validateFileMagicBytes } from '../services/databaseService';
 import type {
   InvestmentSetting,
@@ -99,6 +100,8 @@ export const OpportunityApplicationView: React.FC<OpportunityApplicationViewProp
   };
 
   const docSlots = useMemo(() => DOC_SLOTS_BY_CATEGORY[category], [category]);
+  const seoContent = useMemo(() => OPPORTUNITY_SEO_CONTENT[category], [category]);
+  const brandName = settings.companyName || 'INDEPENDENCE FMCG';
 
   const handleFileSelect = async (docType: string, file: File | null) => {
     setDocUploadError('');
@@ -282,113 +285,322 @@ export const OpportunityApplicationView: React.FC<OpportunityApplicationViewProp
       <div className="bg-[#0F2447] text-white py-12 border-b border-slate-800">
         <div className="max-w-[1360px] mx-auto px-4 sm:px-6 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div>
+            <nav aria-label="Breadcrumb" className="text-xs text-slate-300 mb-3 flex items-center gap-2 flex-wrap">
+              <a
+                href="/"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('/');
+                }}
+                className="hover:text-white underline-offset-2 hover:underline"
+              >
+                Home
+              </a>
+              <span aria-hidden="true">/</span>
+              <span>Business Opportunities</span>
+              <span aria-hidden="true">/</span>
+              <span className="text-amber-300 font-medium">{OPPORTUNITY_LABELS[category]}</span>
+            </nav>
             <p className="text-xs font-semibold tracking-wider text-amber-300 mb-2">
-              PAN INDIA BUSINESS OPPORTUNITY PORTAL
+              {seoContent.eyebrow}
             </p>
             <h1 className="font-display text-3xl sm:text-4xl font-bold mb-3">
-              {investment.title}
+              {seoContent.h1}
             </h1>
-            <p className="text-sm sm:text-base text-slate-200 max-w-3xl">{investment.summary}</p>
+            <p className="text-sm sm:text-base text-slate-200 max-w-3xl leading-relaxed">
+              {seoContent.heroIntro}
+            </p>
           </div>
-          <a
-            href="#application-form"
-            className="px-5 py-3 bg-[#EA580C] text-white text-sm font-semibold rounded-lg hover:bg-[#C2410C] transition-colors self-start shrink-0"
-          >
-            Jump to Application Form ↓
-          </a>
+          <div className="flex flex-wrap gap-3 self-start shrink-0">
+            <a
+              href="#application-form"
+              className="px-5 py-3 bg-[#EA580C] text-white text-sm font-semibold rounded-lg hover:bg-[#C2410C] transition-colors"
+            >
+              Jump to Application Form ↓
+            </a>
+            <a
+              href="/process"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('/process');
+              }}
+              className="px-4 py-3 bg-white/10 border border-white/20 text-white text-sm font-semibold rounded-lg hover:bg-white/20 transition-colors"
+            >
+              9-Stage Onboarding
+            </a>
+          </div>
         </div>
       </div>
 
       <div className="max-w-[1360px] mx-auto px-4 sm:px-6 py-12 space-y-12">
-        {/* Information Overview Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-3">
-            <h2 className="font-display text-lg font-bold text-[#0F2447]">
-              Eligibility Requirements
+        {/* Business Model & Role + Roles & Responsibilities */}
+        <section
+          aria-labelledby="business-model-heading"
+          className="grid grid-cols-1 lg:grid-cols-12 gap-6"
+        >
+          <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-4">
+            <h2
+              id="business-model-heading"
+              className="font-display text-xl sm:text-2xl font-bold text-[#0F2447]"
+            >
+              {seoContent.businessModelHeading}
             </h2>
-            <ul className="space-y-2 text-sm text-slate-600 list-disc pl-5">
-              {(investment.eligibilityPoints || []).map((pt, i) => (
-                <li key={i}>{pt}</li>
+            {seoContent.businessModelParagraphs.map((paragraph, idx) => (
+              <p key={idx} className="text-sm sm:text-[15px] text-slate-700 leading-relaxed">
+                {paragraph}
+              </p>
+            ))}
+          </div>
+
+          <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-4">
+            <h2 className="font-display text-xl font-bold text-[#0F2447]">
+              {seoContent.rolesHeading}
+            </h2>
+            <ul className="space-y-2.5 text-sm text-slate-700">
+              {seoContent.rolesAndResponsibilities.map((role, idx) => (
+                <li key={idx} className="flex items-start gap-2.5">
+                  <CheckCircle2 className="w-4 h-4 text-[#15803D] shrink-0 mt-0.5" />
+                  <span>{role}</span>
+                </li>
               ))}
             </ul>
           </div>
+        </section>
 
-          <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-3">
-            <h2 className="font-display text-lg font-bold text-[#0F2447]">
-              Infrastructure &amp; Logistics
-            </h2>
-            <dl className="space-y-2.5 text-sm">
-              <div>
-                <dt className="text-xs font-semibold text-slate-500">Infrastructure / Shop</dt>
-                <dd className="text-slate-800">{investment.infrastructure}</dd>
-              </div>
-              <div>
-                <dt className="text-xs font-semibold text-slate-500">Warehouse / Godown</dt>
-                <dd className="text-slate-800">{investment.warehouse}</dd>
-              </div>
-              <div>
-                <dt className="text-xs font-semibold text-slate-500">Transportation</dt>
-                <dd className="text-slate-800">{investment.transportation}</dd>
-              </div>
-            </dl>
-          </div>
-
-          <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-3">
-            <div className="flex items-center justify-between">
+        {/* Eligibility, Infrastructure & Indicative Commercial Overview */}
+        <section aria-label="Eligibility, Infrastructure and Investment Overview">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-3">
               <h2 className="font-display text-lg font-bold text-[#0F2447]">
-                Investment Breakdown
+                Eligibility &amp; Applicant Requirements
               </h2>
-              <span className="text-xs font-semibold text-[#EA580C]">{investment.termsLabel}</span>
+              <ul className="space-y-2 text-sm text-slate-600 list-disc pl-5">
+                {(investment.eligibilityPoints || []).map((pt, i) => (
+                  <li key={i}>{pt}</li>
+                ))}
+              </ul>
+              <p className="text-xs text-slate-500 pt-2 border-t border-slate-100">
+                {seoContent.eligibilityNote}
+              </p>
             </div>
-            <dl className="space-y-2 text-sm">
-              <div>
-                <dt className="text-xs font-semibold text-slate-500">Initial Investment</dt>
-                <dd className="text-slate-800">{investment.initialInvestment}</dd>
-              </div>
-              <div>
-                <dt className="text-xs font-semibold text-slate-500">Security Deposit</dt>
-                <dd className="text-slate-800">{investment.securityDeposit}</dd>
-              </div>
-              <div>
-                <dt className="text-xs font-semibold text-slate-500">Initial Stock &amp; Charges</dt>
-                <dd className="text-slate-800">
-                  {investment.initialStock} · {investment.otherCharges}
-                </dd>
-              </div>
-            </dl>
-            <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2.5">
-              {investment.disclaimer}
-            </p>
-          </div>
-        </div>
 
-        {/* Required Documents & FAQs Strip */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="bg-white border border-slate-200 rounded-xl p-6">
-            <h3 className="font-display text-base font-bold text-[#0F2447] mb-3">
-              Required Documents Checklist
-            </h3>
-            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm text-slate-700">
+            <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-3">
+              <h2 className="font-display text-lg font-bold text-[#0F2447]">
+                Infrastructure &amp; Business Requirements
+              </h2>
+              <dl className="space-y-2.5 text-sm">
+                <div>
+                  <dt className="text-xs font-semibold text-slate-500">Infrastructure / Shop</dt>
+                  <dd className="text-slate-800">{investment.infrastructure}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-semibold text-slate-500">Warehouse / Godown</dt>
+                  <dd className="text-slate-800">{investment.warehouse}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-semibold text-slate-500">Transportation</dt>
+                  <dd className="text-slate-800">{investment.transportation}</dd>
+                </div>
+              </dl>
+              <p className="text-xs text-slate-500 pt-2 border-t border-slate-100">
+                {seoContent.infrastructureNote}
+              </p>
+            </div>
+
+            <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="font-display text-lg font-bold text-[#0F2447]">
+                  Indicative Investment Norms
+                </h2>
+                <span className="text-xs font-semibold text-[#EA580C]">{investment.termsLabel}</span>
+              </div>
+              <dl className="space-y-2 text-sm">
+                <div>
+                  <dt className="text-xs font-semibold text-slate-500">Initial Investment</dt>
+                  <dd className="text-slate-800">{investment.initialInvestment}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-semibold text-slate-500">Security Deposit</dt>
+                  <dd className="text-slate-800">{investment.securityDeposit}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-semibold text-slate-500">Initial Stock &amp; Charges</dt>
+                  <dd className="text-slate-800">
+                    {investment.initialStock} · {investment.otherCharges}
+                  </dd>
+                </div>
+              </dl>
+              <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2.5">
+                {investment.disclaimer}
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* Required Documents & Step-by-Step Application Process */}
+        <section
+          aria-label="Required Documents and Application Process"
+          className="grid grid-cols-1 lg:grid-cols-12 gap-6"
+        >
+          <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+            <h2 className="font-display text-lg font-bold text-[#0F2447]">
+              Verified Required Documents
+            </h2>
+            <ul className="space-y-2.5 text-sm text-slate-700">
               {(investment.requiredDocuments || docSlots).map((d, idx) => (
-                <li key={idx} className="flex items-start gap-2">
+                <li key={idx} className="flex items-start gap-2.5">
                   <FileText className="w-4 h-4 text-[#0F2447] shrink-0 mt-0.5" />
                   <span>{d}</span>
                 </li>
               ))}
             </ul>
+            <p className="text-xs text-slate-500 pt-2 border-t border-slate-100 leading-relaxed">
+              {seoContent.documentGuidance}
+            </p>
           </div>
-          <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-3">
-            <h3 className="font-display text-base font-bold text-[#0F2447]">
-              Key Application Guidance
-            </h3>
-            {(settings.faqs || []).slice(0, 2).map((f, i) => (
-              <div key={i} className="text-sm">
-                <p className="font-semibold text-slate-900">{f.question}</p>
-                <p className="text-slate-600 text-xs mt-0.5">{f.answer}</p>
+
+          <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-lg font-bold text-[#0F2447]">
+                {seoContent.processHeading}
+              </h2>
+              <a
+                href="/process"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('/process');
+                }}
+                className="text-xs font-semibold text-[#0F2447] hover:text-[#EA580C] inline-flex items-center gap-1"
+              >
+                Full 9-Stage Workflow <ArrowRight className="w-3.5 h-3.5" />
+              </a>
+            </div>
+            <ol className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              {seoContent.processSteps.map((step, idx) => (
+                <li
+                  key={idx}
+                  className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg space-y-1"
+                >
+                  <p className="text-xs font-bold text-[#EA580C]">
+                    Step {idx + 1}: <span className="text-[#0F2447]">{step.title}</span>
+                  </p>
+                  <p className="text-xs text-slate-600 leading-relaxed">{step.detail}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+
+        {/* Frequently Asked Questions */}
+        <section
+          aria-labelledby="opportunity-faqs-heading"
+          className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-5"
+        >
+          <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3">
+            <HelpCircle className="w-5 h-5 text-[#EA580C] shrink-0" />
+            <h2
+              id="opportunity-faqs-heading"
+              className="font-display text-xl font-bold text-[#0F2447]"
+            >
+              Frequently Asked Questions – {OPPORTUNITY_LABELS[category]}
+            </h2>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            {seoContent.faqs.map((faq, idx) => (
+              <div
+                key={idx}
+                className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-1.5"
+              >
+                <h3 className="text-sm font-bold text-[#0F2447]">{faq.question}</h3>
+                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">{faq.answer}</p>
               </div>
             ))}
           </div>
-        </div>
+        </section>
+
+        {/* Clear CTA Banner & Internal Links to Other Opportunities */}
+        <section
+          aria-label="Explore Other Channel Partner Opportunities"
+          className="space-y-6"
+        >
+          <div className="bg-[#0F2447] text-white rounded-xl p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div className="space-y-1.5 max-w-2xl">
+              <h2 className="font-display text-xl sm:text-2xl font-bold">
+                {seoContent.ctaHeading}
+              </h2>
+              <p className="text-sm text-slate-200">
+                {seoContent.ctaDescription} (Submitted applications undergo official{' '}
+                {brandName} territory evaluation and KYC review; submission does not guarantee
+                approval.)
+              </p>
+            </div>
+            <a
+              href="#application-form"
+              className="px-6 py-3 bg-[#EA580C] text-white text-sm font-semibold rounded-lg hover:bg-[#C2410C] transition-colors shrink-0 text-center"
+            >
+              {seoContent.ctaButtonText} ↓
+            </a>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-lg font-bold text-[#0F2447]">
+                Explore Other FMCG Business Opportunities in India
+              </h2>
+              <div className="flex flex-wrap gap-4 text-xs font-semibold">
+                <a
+                  href="/products"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/products');
+                  }}
+                  className="text-[#0F2447] hover:text-[#EA580C] underline-offset-2 hover:underline"
+                >
+                  View Product Portfolio
+                </a>
+                <a
+                  href="/investment"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/investment');
+                  }}
+                  className="text-[#0F2447] hover:text-[#EA580C] underline-offset-2 hover:underline"
+                >
+                  Compare Investment Norms
+                </a>
+                <a
+                  href="/contact"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/contact');
+                  }}
+                  className="text-[#0F2447] hover:text-[#EA580C] underline-offset-2 hover:underline"
+                >
+                  Contact Support
+                </a>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {seoContent.relatedLinks.map((link) => (
+                <a
+                  key={link.route}
+                  href={link.route}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate(link.route);
+                  }}
+                  className="group p-4 bg-slate-50 border border-slate-200 rounded-lg hover:border-[#0F2447] hover:bg-white transition-colors block"
+                >
+                  <p className="text-sm font-bold text-[#0F2447] group-hover:text-[#EA580C] flex items-center justify-between gap-2">
+                    <span>{link.label}</span>
+                    <ArrowRight className="w-4 h-4 shrink-0" />
+                  </p>
+                  <p className="text-xs text-slate-600 mt-1 leading-relaxed">{link.summary}</p>
+                </a>
+              ))}
+            </div>
+          </div>
+        </section>
 
         {/* Application Form */}
         <form

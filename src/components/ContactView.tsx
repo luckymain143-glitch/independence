@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { CheckCircle2, Mail, MapPin, MessageSquare, Phone } from 'lucide-react';
+import { CheckCircle2, Clock, Mail, MapPin, MessageSquare, Phone, ShieldCheck } from 'lucide-react';
 import { INDIA_LOCATIONS } from '../data/indiaLocations';
+import { DEFAULT_WEBSITE_SETTINGS, resolveConfiguredContactField } from '../data/seedData';
 import { submitEnquiryDb } from '../services/databaseService';
 import type { EnquiryRecord, WebsiteSettings } from '../types';
 
@@ -52,6 +53,18 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings }) => {
   };
 
   const cleanWa = (settings.whatsappNumber || '').replace(/\D/g, '');
+  const officeAddress = resolveConfiguredContactField(
+    settings.officeAddress,
+    DEFAULT_WEBSITE_SETTINGS.officeAddress || ''
+  );
+  const contactEmail = resolveConfiguredContactField(
+    settings.contactEmail,
+    DEFAULT_WEBSITE_SETTINGS.contactEmail || ''
+  );
+  const contactPhone = resolveConfiguredContactField(
+    settings.contactPhone,
+    DEFAULT_WEBSITE_SETTINGS.contactPhone || ''
+  );
 
   return (
     <div className="bg-slate-50 min-h-[75vh]">
@@ -60,10 +73,10 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings }) => {
           <p className="text-xs font-semibold tracking-wider text-amber-300 mb-2">
             CORPORATE DESK &amp; CHANNEL SUPPORT
           </p>
-          <h1 className="font-display text-3xl sm:text-4xl font-bold mb-2">
+          <h1 className="font-display text-3xl sm:text-4xl font-bold mb-2 text-balance">
             Contact Us &amp; Business Enquiries
           </h1>
-          <p className="text-sm text-slate-200 max-w-2xl">
+          <p className="text-sm text-slate-200 max-w-2xl leading-relaxed">
             Reach our Dealership, C&amp;F Agency, Super Stockist, and Distributor support desks
             across India.
           </p>
@@ -71,9 +84,9 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings }) => {
       </div>
 
       <div className="max-w-[1360px] mx-auto px-4 sm:px-6 py-12 grid grid-cols-1 lg:grid-cols-12 gap-8">
-        {/* Left: Configured Contact Info */}
+        {/* Left: Corporate Contact Info */}
         <div className="lg:col-span-5 space-y-5">
-          <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
+          <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-7 space-y-5">
             <h2 className="font-display text-xl font-bold text-[#0F2447]">
               Corporate Contact Details
             </h2>
@@ -82,7 +95,7 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings }) => {
               <MapPin className="w-5 h-5 text-[#EA580C] shrink-0 mt-0.5" />
               <div>
                 <p className="text-xs font-semibold text-slate-500">Registered Office Address</p>
-                <p className="text-sm text-slate-800 mt-0.5">{settings.officeAddress}</p>
+                <p className="text-sm text-slate-800 mt-0.5 leading-relaxed">{officeAddress}</p>
               </div>
             </div>
 
@@ -90,7 +103,12 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings }) => {
               <Mail className="w-5 h-5 text-[#0F2447] shrink-0 mt-0.5" />
               <div>
                 <p className="text-xs font-semibold text-slate-500">Business Email</p>
-                <p className="text-sm text-slate-800 mt-0.5">{settings.contactEmail}</p>
+                <a
+                  href={`mailto:${contactEmail}`}
+                  className="text-sm font-medium text-[#0F2447] hover:text-[#EA580C] hover:underline mt-0.5 inline-block break-all"
+                >
+                  {contactEmail}
+                </a>
               </div>
             </div>
 
@@ -98,13 +116,30 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings }) => {
               <Phone className="w-5 h-5 text-[#15803D] shrink-0 mt-0.5" />
               <div>
                 <p className="text-xs font-semibold text-slate-500">Corporate Helpline</p>
-                <p className="text-sm text-slate-800 mt-0.5">{settings.contactPhone}</p>
+                <a
+                  href={`tel:${contactPhone.replace(/[^+\d]/g, '')}`}
+                  className="text-sm font-mono-tabular font-medium text-slate-800 hover:text-[#EA580C] hover:underline mt-0.5 inline-block"
+                >
+                  {contactPhone}
+                </a>
               </div>
             </div>
 
-            <div className="pt-2 border-t border-slate-100">
-              <p className="text-xs font-semibold text-slate-500 mb-2">WhatsApp Business Support</p>
-              {cleanWa.length >= 10 ? (
+            <div className="flex items-start gap-3">
+              <Clock className="w-5 h-5 text-slate-500 shrink-0 mt-0.5" />
+              <div>
+                <p className="text-xs font-semibold text-slate-500">Support Desk Hours</p>
+                <p className="text-sm text-slate-700 mt-0.5">
+                  Monday – Saturday · 10:00 AM – 6:30 PM IST
+                </p>
+              </div>
+            </div>
+
+            {cleanWa.length >= 10 && (
+              <div className="pt-2 border-t border-slate-100">
+                <p className="text-xs font-semibold text-slate-500 mb-2">
+                  WhatsApp Business Support
+                </p>
                 <a
                   href={`https://wa.me/${cleanWa}`}
                   target="_blank"
@@ -114,12 +149,16 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings }) => {
                   <MessageSquare className="w-4 h-4" />
                   <span>Message on WhatsApp</span>
                 </a>
-              ) : (
-                <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg p-3">
-                  WhatsApp Support Number: NOT CONFIGURED. Administrators can set the official
-                  WhatsApp number in Website Management.
-                </p>
-              )}
+              </div>
+            )}
+
+            <div className="pt-3 border-t border-slate-100 flex items-start gap-2.5 text-xs text-slate-600 leading-relaxed">
+              <ShieldCheck className="w-4 h-4 text-[#0F2447] shrink-0 mt-0.5" />
+              <p>
+                Official partner correspondence and onboarding updates are issued exclusively via
+                verified <strong>@independencefmcg.co.in</strong> channels and our application
+                tracking portal.
+              </p>
             </div>
           </div>
         </div>
@@ -130,9 +169,15 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings }) => {
             onSubmit={handleSubmit}
             className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-5"
           >
-            <h2 className="font-display text-xl font-bold text-[#0F2447]">
-              Submit Business or Support Enquiry
-            </h2>
+            <div>
+              <h2 className="font-display text-xl font-bold text-[#0F2447]">
+                Submit Business or Support Enquiry
+              </h2>
+              <p className="text-xs text-slate-500 mt-1">
+                Share your territory and business background to receive a reference ID and response
+                from our onboarding desk.
+              </p>
+            </div>
 
             {submittedId && (
               <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-lg flex items-start gap-3 text-xs text-emerald-900">
@@ -140,8 +185,8 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings }) => {
                 <div>
                   <p className="font-bold">Enquiry Submitted Successfully</p>
                   <p className="mt-0.5">
-                    Reference: <span className="font-mono-tabular">{submittedId}</span>. Our
-                    regional desk will review your message.
+                    Reference: <span className="font-mono-tabular font-semibold">{submittedId}</span>. Our
+                    regional desk will review your message shortly.
                   </p>
                 </div>
               </div>
@@ -155,56 +200,63 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings }) => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                <label htmlFor="contact-name" className="block text-xs font-semibold text-slate-700 mb-1.5">
                   Full Name *
                 </label>
                 <input
+                  id="contact-name"
                   required
                   type="text"
                   minLength={2}
                   maxLength={120}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full px-3 py-2.5 text-sm border border-slate-300 rounded-lg"
+                  placeholder="Enter your full name"
+                  className="w-full px-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F2447]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                <label htmlFor="contact-mobile" className="block text-xs font-semibold text-slate-700 mb-1.5">
                   Mobile Number *
                 </label>
                 <input
+                  id="contact-mobile"
                   required
                   type="tel"
                   inputMode="numeric"
                   maxLength={10}
                   value={mobile}
                   onChange={(e) => setMobile(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                  className="w-full px-3 py-2.5 text-sm font-mono-tabular border border-slate-300 rounded-lg"
+                  placeholder="10-digit mobile number"
+                  className="w-full px-3 py-2.5 text-sm font-mono-tabular border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F2447]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                <label htmlFor="contact-email" className="block text-xs font-semibold text-slate-700 mb-1.5">
                   Email Address *
                 </label>
                 <input
+                  id="contact-email"
                   required
                   type="email"
                   maxLength={160}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full px-3 py-2.5 text-sm border border-slate-300 rounded-lg"
+                  placeholder="name@company.com"
+                  className="w-full px-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F2447]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                <label htmlFor="contact-desk" className="block text-xs font-semibold text-slate-700 mb-1.5">
                   Enquiry Desk *
                 </label>
                 <select
+                  id="contact-desk"
                   value={enquiryType}
                   onChange={(e) =>
                     setEnquiryType(e.target.value as EnquiryRecord['enquiryType'])
                   }
-                  className="w-full px-3 py-2.5 text-sm bg-white border border-slate-300 rounded-lg"
+                  className="w-full px-3 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F2447]"
                 >
                   <option value="Business Enquiry">Business Enquiry</option>
                   <option value="Franchise Enquiry">Franchise Enquiry</option>
@@ -217,13 +269,14 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings }) => {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              <label htmlFor="contact-state" className="block text-xs font-semibold text-slate-700 mb-1.5">
                 State / Union Territory (Optional)
               </label>
               <select
+                id="contact-state"
                 value={state}
                 onChange={(e) => setState(e.target.value)}
-                className="w-full px-3 py-2.5 text-sm bg-white border border-slate-300 rounded-lg"
+                className="w-full px-3 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F2447]"
               >
                 <option value="">Select State / UT</option>
                 {INDIA_LOCATIONS.map((s) => (
@@ -235,10 +288,11 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings }) => {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              <label htmlFor="contact-message" className="block text-xs font-semibold text-slate-700 mb-1.5">
                 Message / Enquiry Details *
               </label>
               <textarea
+                id="contact-message"
                 required
                 rows={4}
                 minLength={5}
@@ -246,14 +300,14 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings }) => {
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 placeholder="Describe your territory, business background, or support request..."
-                className="w-full px-3 py-2.5 text-sm border border-slate-300 rounded-lg"
+                className="w-full px-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F2447]"
               />
             </div>
 
             <button
               type="submit"
               disabled={submitting}
-              className="px-6 py-2.5 bg-[#0F2447] text-white text-sm font-semibold rounded-lg hover:bg-[#173566] disabled:opacity-60"
+              className="px-6 py-2.5 bg-[#0F2447] text-white text-sm font-semibold rounded-lg hover:bg-[#173566] disabled:opacity-60 transition-colors"
             >
               {submitting ? 'Sending Enquiry...' : 'Submit Enquiry'}
             </button>
