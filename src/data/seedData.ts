@@ -339,7 +339,7 @@ export const DEFAULT_SAMPLE_PRODUCTS: Product[] = [
     categoryName: 'Spices & Masala',
     description:
       'Independence Atta, Oil, Rice, Dal, Spices, and Sugar packaged lineup under Kan Kan Mein Bharat.',
-    productInfo: 'Original Reliance Consumer Products Limited / Independence portfolio cover.',
+    productInfo: 'Independence FMCG staples and spices consumer portfolio showcase sheet.',
     packSizes: 'Retail Pouches & 5 kg / 5 L Packs',
     imageUrl: ORIGINAL_BRAND_SHOWCASE_IMAGE,
     status: 'published',

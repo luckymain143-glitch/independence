@@ -3,13 +3,15 @@ import { CheckCircle2, Clock, Mail, MapPin, MessageSquare, Phone, ShieldCheck } 
 import { INDIA_LOCATIONS } from '../data/indiaLocations';
 import { DEFAULT_WEBSITE_SETTINGS, resolveConfiguredContactField } from '../data/seedData';
 import { submitEnquiryDb } from '../services/databaseService';
+import type { AppRoute, NavigateOptions } from '../data/seoConfigTypes';
 import type { EnquiryRecord, WebsiteSettings } from '../types';
 
 interface ContactViewProps {
   settings: WebsiteSettings;
+  onNavigate?: (route: AppRoute, options?: NavigateOptions) => void;
 }
 
-export const ContactView: React.FC<ContactViewProps> = ({ settings }) => {
+export const ContactView: React.FC<ContactViewProps> = ({ settings, onNavigate }) => {
   const [name, setName] = useState('');
   const [mobile, setMobile] = useState('');
   const [email, setEmail] = useState('');
@@ -70,6 +72,22 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings }) => {
     <div className="bg-slate-50 min-h-[75vh]">
       <div className="bg-[#0F2447] text-white py-12 border-b border-slate-800">
         <div className="max-w-[1360px] mx-auto px-4 sm:px-6">
+          <nav aria-label="Breadcrumb" className="text-xs text-slate-300 mb-3 flex items-center gap-2">
+            <a
+              href="/"
+              onClick={(e) => {
+                if (onNavigate && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                  e.preventDefault();
+                  onNavigate('/');
+                }
+              }}
+              className="hover:text-white hover:underline"
+            >
+              Home
+            </a>
+            <span aria-hidden="true">/</span>
+            <span className="text-amber-300 font-medium">Contact Us</span>
+          </nav>
           <p className="text-xs font-semibold tracking-wider text-amber-300 mb-2">
             CORPORATE DESK &amp; CHANNEL SUPPORT
           </p>
@@ -155,9 +173,9 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings }) => {
             <div className="pt-3 border-t border-slate-100 flex items-start gap-2.5 text-xs text-slate-600 leading-relaxed">
               <ShieldCheck className="w-4 h-4 text-[#0F2447] shrink-0 mt-0.5" />
               <p>
-                Official partner correspondence and onboarding updates are issued exclusively via
-                verified <strong>@independencefmcg.co.in</strong> channels and our application
-                tracking portal.
+                Portal onboarding updates are tracked securely via our Application Tracking Portal.
+                Never remit upfront deposits or fees to unverified personal accounts prior to formal
+                written agreement execution.
               </p>
             </div>
           </div>

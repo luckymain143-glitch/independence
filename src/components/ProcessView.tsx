@@ -1,9 +1,9 @@
 import React from 'react';
+import type { AppRoute, NavigateOptions } from '../data/seoConfigTypes';
 import { APPLICATION_WORKFLOW_STEPS } from '../types';
-import type { AppRoute } from './Header';
 
 interface ProcessViewProps {
-  onNavigate: (route: AppRoute) => void;
+  onNavigate: (route: AppRoute, options?: NavigateOptions) => void;
 }
 
 const STEP_DESCRIPTIONS: Record<string, string> = {
@@ -28,10 +28,23 @@ const STEP_DESCRIPTIONS: Record<string, string> = {
 };
 
 export const ProcessView: React.FC<ProcessViewProps> = ({ onNavigate }) => {
+  const handleLink = (e: React.MouseEvent<HTMLAnchorElement>, route: AppRoute) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    onNavigate(route);
+  };
+
   return (
     <div className="bg-slate-50 min-h-[75vh]">
       <div className="bg-[#0F2447] text-white py-12 border-b border-slate-800">
         <div className="max-w-[1360px] mx-auto px-4 sm:px-6">
+          <nav aria-label="Breadcrumb" className="text-xs text-slate-300 mb-3 flex items-center gap-2">
+            <a href="/" onClick={(e) => handleLink(e, '/')} className="hover:text-white hover:underline">
+              Home
+            </a>
+            <span aria-hidden="true">/</span>
+            <span className="text-amber-300 font-medium">9-Stage Onboarding Process</span>
+          </nav>
           <p className="text-xs font-semibold tracking-wider text-amber-300 mb-2">
             TRANSPARENT ONBOARDING WORKFLOW
           </p>
@@ -46,9 +59,9 @@ export const ProcessView: React.FC<ProcessViewProps> = ({ onNavigate }) => {
       </div>
 
       <div className="max-w-[1060px] mx-auto px-4 sm:px-6 py-12 space-y-10">
-        <div className="space-y-3.5">
+        <ol className="space-y-3.5">
           {APPLICATION_WORKFLOW_STEPS.map((step, index) => (
-            <div
+            <li
               key={step}
               className="flex flex-col sm:flex-row sm:items-center gap-4 p-5 bg-white border border-slate-200 rounded-xl shadow-xs"
             >
@@ -61,34 +74,43 @@ export const ProcessView: React.FC<ProcessViewProps> = ({ onNavigate }) => {
                   {STEP_DESCRIPTIONS[step]}
                 </p>
               </div>
-            </div>
+            </li>
           ))}
-        </div>
+        </ol>
 
         <div className="p-6 sm:p-7 bg-white border border-slate-200 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div>
-            <h3 className="font-display text-lg font-bold text-[#0F2447]">
+            <h2 className="font-display text-lg font-bold text-[#0F2447]">
               Ready to submit or check an existing application?
-            </h3>
+            </h2>
             <p className="text-sm text-slate-600 mt-0.5">
-              Start a new channel partner application or verify live workflow status.
+              Start a new channel partner application, inspect required documents, or verify live status.
             </p>
           </div>
           <div className="flex flex-wrap gap-3 shrink-0">
-            <button
-              type="button"
-              onClick={() => onNavigate('/track')}
+            <a
+              href="/guides/documents-required-fmcg-dealership-distributorship-india"
+              onClick={(e) =>
+                handleLink(e, '/guides/documents-required-fmcg-dealership-distributorship-india')
+              }
+              className="px-4 py-2.5 bg-white border border-slate-300 text-sm font-semibold text-[#0F2447] rounded-lg hover:bg-slate-50 transition-colors"
+            >
+              KYC Document Guide
+            </a>
+            <a
+              href="/track"
+              onClick={(e) => handleLink(e, '/track')}
               className="px-4 py-2.5 bg-white border border-slate-300 text-sm font-semibold text-[#0F2447] rounded-lg hover:bg-slate-50 transition-colors"
             >
               Track Application
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('/opportunities/dealership')}
+            </a>
+            <a
+              href="/opportunities/dealership"
+              onClick={(e) => handleLink(e, '/opportunities/dealership')}
               className="px-5 py-2.5 bg-[#0F2447] text-white text-sm font-semibold rounded-lg hover:bg-[#173566] transition-colors"
             >
               Start Application
-            </button>
+            </a>
           </div>
         </div>
       </div>

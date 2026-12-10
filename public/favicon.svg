@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Independence FMCG Partners">
+  <rect width="64" height="64" rx="14" fill="#0F2D6B" />
+  <path d="M12 19 C 24 10, 40 10, 52 15" stroke="#FF9933" stroke-width="4" fill="none" stroke-linecap="round" />
+  <path d="M14 25 C 25 17, 40 17, 50 22" stroke="#138808" stroke-width="3.5" fill="none" stroke-linecap="round" />
+  <text x="32" y="45" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-weight="800" font-size="22" fill="#FFFFFF">IF</text>
+</svg>

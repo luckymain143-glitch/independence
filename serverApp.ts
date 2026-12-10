@@ -35,6 +35,7 @@ import {
   upsertWebsiteSettingsPg,
   verifyApplicationDocumentPg,
 } from './server/supabaseService.ts';
+import { getSitemapEntries } from './src/data/seoConfig.ts';
 
 const OTP_TTL_MS = 5 * 60 * 1000;
 const MAX_OTP_ENTRIES = 5000;
@@ -1045,18 +1046,7 @@ export function createApiApp(): express.Express {
   app.get('/sitemap.xml', (_req, res) => {
     const baseUrl = resolvePublicBaseUrl();
     const lastmod = new Date().toISOString().split('T')[0];
-    const routes: Array<{ path: string; priority: string; changefreq: string }> = [
-      { path: '/', priority: '1.0', changefreq: 'weekly' },
-      { path: '/about', priority: '0.8', changefreq: 'monthly' },
-      { path: '/products', priority: '0.9', changefreq: 'weekly' },
-      { path: '/opportunities/dealership', priority: '0.9', changefreq: 'weekly' },
-      { path: '/opportunities/cf-agency', priority: '0.9', changefreq: 'weekly' },
-      { path: '/opportunities/super-stockist', priority: '0.9', changefreq: 'weekly' },
-      { path: '/opportunities/distributorship', priority: '0.9', changefreq: 'weekly' },
-      { path: '/investment', priority: '0.8', changefreq: 'monthly' },
-      { path: '/process', priority: '0.8', changefreq: 'monthly' },
-      { path: '/contact', priority: '0.8', changefreq: 'monthly' },
-    ];
+    const routes = getSitemapEntries();
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${routes

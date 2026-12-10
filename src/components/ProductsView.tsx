@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Maximize2, Package, Search, X } from 'lucide-react';
 import { resolveAuthenticProductImage } from '../data/seedData';
+import type { AppRoute, NavigateOptions } from '../data/seoConfigTypes';
 import type { Product, ProductCategory } from '../types';
-import type { AppRoute, NavigateOptions } from './Header';
 
 interface ProductsViewProps {
   categories: ProductCategory[];
@@ -64,20 +64,34 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     ? resolveAuthenticProductImage(selectedProduct.imageUrl, selectedProduct.categoryId)
     : '';
 
+  const handleLink = (e: React.MouseEvent<HTMLAnchorElement>, route: AppRoute) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    onNavigate(route);
+  };
+
   return (
     <div className="bg-slate-50 min-h-[75vh]">
       <div className="bg-[#0F2447] text-white py-12 border-b border-slate-800">
         <div className="max-w-[1360px] mx-auto px-4 sm:px-6 flex flex-col md:flex-row md:items-end justify-between gap-6">
           <div>
+            <nav aria-label="Breadcrumb" className="text-xs text-slate-300 mb-3 flex items-center gap-2">
+              <a href="/" onClick={(e) => handleLink(e, '/')} className="hover:text-white hover:underline">
+                Home
+              </a>
+              <span aria-hidden="true">/</span>
+              <span className="text-amber-300 font-medium">Products Portfolio</span>
+            </nav>
             <p className="text-xs font-semibold tracking-wider text-amber-300 mb-2">
               FOOD &amp; BEVERAGE PORTFOLIO
             </p>
             <h1 className="font-display text-3xl sm:text-4xl font-bold mb-2 text-balance">
-              Our FMCG Products
+              Independence FMCG Products Catalogue
             </h1>
             <p className="text-sm text-slate-200 max-w-2xl leading-relaxed">
-              Explore our Independence staples, edible oils, snacks, beverages, dairy, and daily
-              essentials structured for Pan-India retail and wholesale distribution.
+              Explore our Independence staples, edible oils, basmati rice, pulses, spices, snacks,
+              beverages, dairy, and daily essentials structured for Pan-India retail and wholesale
+              distribution.
             </p>
           </div>
 
@@ -107,7 +121,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
       <div className="max-w-[1360px] mx-auto px-4 sm:px-6 py-10 space-y-8">
         {/* Category Segmented Filter Bar */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2" role="region" aria-label="Product categories filter">
           <button
             type="button"
             onClick={() => setActiveCat('all')}
@@ -141,7 +155,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         {filtered.length === 0 ? (
           <div className="bg-white border border-slate-200 rounded-xl p-12 text-center">
             <Package className="w-10 h-10 text-slate-400 mx-auto mb-3" />
-            <h3 className="text-base font-bold text-slate-900 mb-1">No matching products found</h3>
+            <h2 className="text-base font-bold text-slate-900 mb-1">No matching products found</h2>
             <p className="text-sm text-slate-600 mb-4">
               Try clearing your search filter or switching to another FMCG category.
             </p>
@@ -177,8 +191,11 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                         <>
                           <img
                             src={imgSrc}
-                            alt={prod.name}
+                            alt={`${prod.name} – ${prod.categoryName} retail & wholesale packaging`}
+                            width={480}
+                            height={320}
                             loading="lazy"
+                            decoding="async"
                             referrerPolicy="no-referrer"
                             onError={() =>
                               setFailedImages((prev) => ({ ...prev, [prod.id]: true }))
@@ -228,20 +245,49 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     >
                       Product Specifications
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => onNavigate('/opportunities/distributorship')}
+                    <a
+                      href="/opportunities/distributorship"
+                      onClick={(e) => handleLink(e, '/opportunities/distributorship')}
                       className="inline-flex items-center gap-1 text-xs font-semibold text-[#15803D] hover:underline"
                     >
                       <span>Partner Enquiry</span>
                       <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
+                    </a>
                   </div>
                 </div>
               );
             })}
           </div>
         )}
+
+        {/* Channel Enquiry Cross-Links */}
+        <section className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <h2 className="font-display text-lg font-bold text-[#0F2447]">
+              Looking to Distribute or Stock Independence FMCG Products?
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-600">
+              SKU availability varies by state and warehouse readiness. Read our product portfolio
+              guide or apply for your territory tier.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-3 shrink-0">
+            <a
+              href="/guides/independence-fmcg-product-portfolio-overview"
+              onClick={(e) => handleLink(e, '/guides/independence-fmcg-product-portfolio-overview')}
+              className="px-4 py-2.5 bg-white border border-slate-300 text-xs font-semibold text-[#0F2447] rounded-lg hover:bg-slate-50"
+            >
+              Read Portfolio Guide
+            </a>
+            <a
+              href="/opportunities/dealership"
+              onClick={(e) => handleLink(e, '/opportunities/dealership')}
+              className="px-4 py-2.5 bg-[#0F2447] text-white text-xs font-semibold rounded-lg hover:bg-[#173566]"
+            >
+              Apply for Partnership
+            </a>
+          </div>
+        </section>
       </div>
 
       {/* Product Detail Modal */}
@@ -280,7 +326,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex items-center justify-center max-h-[440px]">
                   <img
                     src={selectedProductImage}
-                    alt={selectedProduct.name}
+                    alt={`${selectedProduct.name} packaging specification`}
                     referrerPolicy="no-referrer"
                     className="max-h-[400px] w-auto max-w-full object-contain rounded-lg"
                   />
@@ -321,17 +367,17 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 >
                   Close
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
+                <a
+                  href="/contact"
+                  onClick={(e) => {
                     setSelectedProduct(null);
-                    onNavigate('/contact');
+                    handleLink(e, '/contact');
                   }}
                   className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0F2447] text-white text-xs font-semibold rounded-lg hover:bg-[#173566]"
                 >
                   <span>Enquire About This Category</span>
                   <ArrowRight className="w-3.5 h-3.5" />
-                </button>
+                </a>
               </div>
             </div>
           </div>
