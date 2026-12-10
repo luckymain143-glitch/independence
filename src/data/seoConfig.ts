@@ -1,12 +1,12 @@
-import type { AppRoute, GuideRoute, NavigateOptions, ResolvedRoute } from './seoConfigTypes';
-import { GUIDE_ARTICLES, getGuideByRoute, type GuideArticle } from './guidesData';
-import { OPPORTUNITY_SEO_CONTENT } from './opportunitySeoContent';
+import type { AppRoute, GuideRoute, NavigateOptions, ResolvedRoute } from './seoConfigTypes.ts';
+import { GUIDE_ARTICLES, getGuideByRoute, type GuideArticle } from './guidesData.ts';
+import { OPPORTUNITY_SEO_CONTENT } from './opportunitySeoContent.ts';
 import {
   DEFAULT_PRODUCT_CATEGORIES,
   DEFAULT_SAMPLE_PRODUCTS,
   DEFAULT_WEBSITE_SETTINGS,
-} from './seedData';
-import type { OpportunityCategory } from '../types';
+} from './seedData.ts';
+import type { OpportunityCategory } from '../types/index.ts';
 
 export type { AppRoute, GuideRoute, NavigateOptions, ResolvedRoute };
 
