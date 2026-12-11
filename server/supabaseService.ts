@@ -228,23 +228,115 @@ export const UploadedDocSchema = z
     message: 'Document must supply either signed storagePath with uploadProof or valid dataUrl.',
   });
 
-export const ApplicationSubmitSchema = z.object({
-  category: OpportunityCategorySchema,
-  applicantName: z.string().trim().min(2).max(140),
-  mobile: z.string().regex(/^[0-9]{10,15}$/),
-  email: z.string().trim().email().max(160),
-  state: z.string().trim().min(2).max(100),
-  district: z.string().trim().min(2).max(100),
-  city: z.string().trim().min(2).max(100),
-  pinCode: z.string().regex(/^[0-9]{6}$/),
-  preferredTerritory: z.string().trim().min(2).max(200),
-  businessDetails: z.record(z.string(), z.string().max(500)).default({}),
-  documents: z.array(UploadedDocSchema).max(15).default([]),
-});
+const INDIAN_MOBILE_REGEX = /^(?:91)?[6-9][0-9]{9}$/;
+const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
+const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+
+const CATEGORY_REQUIRED_BUSINESS_FIELDS: Record<z.infer<typeof OpportunityCategorySchema>, string[]> = {
+  dealership: [
+    'address',
+    'investmentCapacity',
+    'experience',
+    'existingBusiness',
+    'shopAvailability',
+    'propertyOwnership',
+  ],
+  distributorship: [
+    'companyName',
+    'address',
+    'investmentCapacity',
+    'experience',
+    'shopAvailability',
+    'godownAvailability',
+    'retailerNetwork',
+    'transportationAvailability',
+  ],
+  super_stockist: [
+    'companyName',
+    'address',
+    'panNumber',
+    'investmentCapacity',
+    'experience',
+    'godownAvailability',
+    'godownArea',
+    'storageCapacity',
+    'transportationFacilities',
+    'retailerNetwork',
+  ],
+  cf_agency: [
+    'companyName',
+    'contactPerson',
+    'address',
+    'panNumber',
+    'gstNumber',
+    'investmentCapacity',
+    'experience',
+    'companyRegistration',
+    'warehouseOwnership',
+    'warehouseArea',
+    'storageCapacity',
+    'loadingFacilities',
+    'transportationFacilities',
+  ],
+};
+
+export const ApplicationSubmitSchema = z
+  .object({
+    category: OpportunityCategorySchema,
+    applicantName: z.string().trim().min(2).max(140),
+    mobile: z
+      .string()
+      .regex(
+        INDIAN_MOBILE_REGEX,
+        'Mobile number must be a valid 10-digit Indian mobile number starting with 6–9.'
+      ),
+    email: z.string().trim().email().max(160),
+    state: z.string().trim().min(2).max(100),
+    district: z.string().trim().min(2).max(100),
+    city: z.string().trim().min(2).max(100),
+    pinCode: z.string().regex(/^[0-9]{6}$/, 'PIN code must be exactly 6 digits.'),
+    preferredTerritory: z.string().trim().min(2).max(200),
+    businessDetails: z.record(z.string(), z.string().max(500)).default({}),
+    documents: z.array(UploadedDocSchema).max(15).default([]),
+  })
+  .superRefine((data, ctx) => {
+    const details = data.businessDetails || {};
+    const requiredKeys = CATEGORY_REQUIRED_BUSINESS_FIELDS[data.category] || [];
+    for (const key of requiredKeys) {
+      if (!String(details[key] || '').trim()) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['businessDetails', key],
+          message: `Required business field "${key}" is missing for ${data.category}.`,
+        });
+      }
+    }
+    const cleanPan = String(details.panNumber || '').trim().toUpperCase();
+    if (cleanPan && !PAN_REGEX.test(cleanPan)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['businessDetails', 'panNumber'],
+        message: 'PAN number must follow valid 10-character format (e.g. ABCDE1234F).',
+      });
+    }
+    const cleanGst = String(details.gstNumber || '').trim().toUpperCase();
+    if (cleanGst && !GSTIN_REGEX.test(cleanGst)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['businessDetails', 'gstNumber'],
+        message: 'GSTIN must follow valid 15-character format (e.g. 27ABCDE1234F1Z5).',
+      });
+    }
+  });
 
 export const EnquirySubmitSchema = z.object({
   name: z.string().trim().min(2).max(120),
-  mobile: z.string().regex(/^[0-9]{10,15}$/),
+  mobile: z
+    .string()
+    .regex(
+      INDIAN_MOBILE_REGEX,
+      'Mobile number must be a valid 10-digit Indian mobile number starting with 6–9.'
+    ),
   email: z.string().trim().email().max(160),
   enquiryType: z.enum([
     'Business Enquiry',
@@ -402,7 +494,10 @@ function mapWebsiteSettings(
       row.contact_phone,
       DEFAULT_WEBSITE_SETTINGS.contactPhone || ''
     ),
-    whatsappNumber: row.whatsapp_number || '',
+    whatsappNumber: resolveConfiguredContactField(
+      row.whatsapp_number,
+      DEFAULT_WEBSITE_SETTINGS.whatsappNumber || ''
+    ),
     officeAddress: resolveConfiguredContactField(
       row.office_address,
       DEFAULT_WEBSITE_SETTINGS.officeAddress || ''
@@ -483,21 +578,6 @@ function mapInvestment(
   };
 }
 
-function mapTerritory(row: Database['public']['Tables']['territories']['Row']): Territory {
-  return {
-    id: row.id,
-    state: row.state,
-    stateType: row.state_type,
-    district: row.district,
-    city: row.city,
-    pinCode: row.pin_code,
-    status: row.status,
-    availableCategories: Array.isArray(row.available_categories)
-      ? (row.available_categories as OpportunityCategory[])
-      : [],
-    allocatedPartner: row.allocated_partner || '',
-  };
-}
 
 function mapApplication(
   row: Omit<Database['public']['Tables']['applications']['Row'], 'tracking_key'>
@@ -604,11 +684,42 @@ export async function getPublicBootstrapPg(): Promise<{
   };
 }
 
+export async function cleanupVerifiedPendingUploadsPg(
+  items: Array<{ storagePath?: unknown; mimeType?: unknown; fileSize?: unknown; uploadProof?: unknown }>
+): Promise<number> {
+  if (!Array.isArray(items) || items.length === 0 || !getSupabaseConfigStatus().configured) {
+    return 0;
+  }
+  const verifiedPaths: string[] = [];
+  for (const item of items.slice(0, 15)) {
+    const storagePath = typeof item.storagePath === 'string' ? item.storagePath.trim() : '';
+    const mimeType = typeof item.mimeType === 'string' ? item.mimeType.trim() : '';
+    const fileSize = Number(item.fileSize);
+    const uploadProof = typeof item.uploadProof === 'string' ? item.uploadProof.trim() : '';
+    if (
+      /^pending\/up_[a-f0-9]{32}\/doc_[a-zA-Z0-9_]+\.(pdf|jpg|jpeg|png|webp)$/i.test(storagePath) &&
+      Number.isInteger(fileSize) &&
+      fileSize > 0 &&
+      verifyPendingUploadProof(storagePath, mimeType, fileSize, uploadProof)
+    ) {
+      verifiedPaths.push(storagePath);
+    }
+  }
+  if (verifiedPaths.length === 0) return 0;
+  const sb = getSupabaseAdminClient();
+  await sb.storage.from(PRIVATE_BUCKET).remove(verifiedPaths).catch(() => {});
+  return verifiedPaths.length;
+}
+
 export async function submitPartnerApplicationPg(
   input: z.infer<typeof ApplicationSubmitSchema>
 ): Promise<{ applicationRefId: string; applicationId: string }> {
   const parsed = ApplicationSubmitSchema.parse(input);
   const sb = getSupabaseAdminClient();
+
+  const cleanupRemainingPending = async (): Promise<void> => {
+    await cleanupVerifiedPendingUploadsPg(parsed.documents);
+  };
 
   // Verify HMAC upload proofs & data URLs before touching any database table
   for (const docItem of parsed.documents) {
@@ -621,12 +732,46 @@ export async function submitPartnerApplicationPg(
           docItem.uploadProof
         )
       ) {
+        await cleanupRemainingPending();
         throw new Error(
           `Private upload authorization for "${docItem.fileName}" is invalid or expired. Please re-attach the file.`
         );
       }
     } else if (docItem.dataUrl) {
-      decodeAndVerifyDataUrl(docItem.dataUrl, docItem.mimeType);
+      try {
+        decodeAndVerifyDataUrl(docItem.dataUrl, docItem.mimeType);
+      } catch (err) {
+        await cleanupRemainingPending();
+        throw err;
+      }
+    }
+  }
+
+  // Enforce configured territory availability if an explicit rule exists (empty territories table = all Open)
+  const { data: territoryRows, error: terrCheckErr } = await sb
+    .from('territories')
+    .select('id, pin_code, status, available_categories')
+    .ilike('state', parsed.state)
+    .ilike('district', parsed.district);
+
+  if (terrCheckErr) {
+    await cleanupRemainingPending();
+    throw new Error(`Territory availability check failed: ${terrCheckErr.message}`);
+  }
+
+  if (territoryRows && territoryRows.length > 0) {
+    const matchedRule = territoryRows.find((t) => t.pin_code === parsed.pinCode) || null;
+    if (matchedRule) {
+      const availCats = Array.isArray(matchedRule.available_categories)
+        ? (matchedRule.available_categories as string[])
+        : [];
+      const catRestricted = availCats.length > 0 && !availCats.includes(parsed.category);
+      if (matchedRule.status === 'closed' || matchedRule.status === 'allocated' || catRestricted) {
+        await cleanupRemainingPending();
+        throw new Error(
+          `TERRITORY_RESTRICTED: Applications are currently unavailable for ${parsed.district}, ${parsed.state} (PIN ${parsed.pinCode}) because this territory is marked as ${matchedRule.status.toUpperCase()} for ${parsed.category}.`
+        );
+      }
     }
   }
 
@@ -641,11 +786,24 @@ export async function submitPartnerApplicationPg(
     .limit(1)
     .maybeSingle();
 
-  if (dupErr) throw new Error(`Duplicate check failed: ${dupErr.message}`);
+  if (dupErr) {
+    await cleanupRemainingPending();
+    throw new Error(`Duplicate check failed: ${dupErr.message}`);
+  }
   if (existingDup) {
+    await cleanupRemainingPending();
     throw new Error(
       `DUPLICATE_APPLICATION: An active ${parsed.category} application already exists for this mobile number and PIN code. Use the Track Application page with mobile verification to view status.`
     );
+  }
+
+  const normalizedBusinessDetails: Record<string, string> = {};
+  for (const [k, v] of Object.entries(parsed.businessDetails || {})) {
+    if (k === 'panNumber' || k === 'gstNumber') {
+      normalizedBusinessDetails[k] = String(v || '').trim().toUpperCase();
+    } else {
+      normalizedBusinessDetails[k] = String(v || '').trim();
+    }
   }
 
   const applicationId = makePgId('app');
@@ -675,7 +833,7 @@ export async function submitPartnerApplicationPg(
     city: parsed.city,
     pin_code: parsed.pinCode,
     preferred_territory: parsed.preferredTerritory,
-    business_details: parsed.businessDetails as Json,
+    business_details: normalizedBusinessDetails as Json,
     status: 'Application Submitted',
     public_remarks: 'Application received and queued for initial screening.',
     internal_remarks: '',
@@ -684,7 +842,10 @@ export async function submitPartnerApplicationPg(
     tracking_key: trackingKey,
   });
 
-  if (appErr) throw new Error(`Failed to save application: ${appErr.message}`);
+  if (appErr) {
+    await cleanupRemainingPending();
+    throw new Error(`Failed to save application: ${appErr.message}`);
+  }
 
   const finalizedBucketPaths: string[] = [];
 
@@ -809,6 +970,7 @@ export async function submitPartnerApplicationPg(
     if (finalizedBucketPaths.length > 0) {
       await sb.storage.from(PRIVATE_BUCKET).remove(finalizedBucketPaths).catch(() => {});
     }
+    await cleanupRemainingPending();
     await sb.from('applications').delete().eq('id', applicationId);
     throw err;
   }
@@ -1114,7 +1276,8 @@ export async function getAdminOverviewPg(
         .select(
           'id, application_ref_id, category, applicant_name, mobile, email, state, district, city, pin_code, preferred_territory, business_details, status, internal_remarks, public_remarks, pending_documents, document_count, submitted_at, updated_at'
         )
-        .order('submitted_at', { ascending: false });
+        .order('submitted_at', { ascending: false })
+        .limit(1000);
       if (error) throw new Error(error.message);
       return (data || []).map(mapApplication);
     }
@@ -1123,7 +1286,8 @@ export async function getAdminOverviewPg(
       .select(
         'id, application_ref_id, category, state, district, city, pin_code, preferred_territory, status, public_remarks, pending_documents, document_count, submitted_at, updated_at'
       )
-      .order('submitted_at', { ascending: false });
+      .order('submitted_at', { ascending: false })
+      .limit(1000);
     if (error) throw new Error(error.message);
     return (data || []).map((row) => ({
       id: row.id,
@@ -1158,7 +1322,8 @@ export async function getAdminOverviewPg(
         .select(
           'id, state, state_type, district, city, pin_code, status, available_categories, allocated_partner, updated_at'
         )
-        .order('state', { ascending: true });
+        .order('state', { ascending: true })
+        .limit(1000);
       if (error) throw new Error(error.message);
       return (data || []).map((t) => ({
         id: t.id,
@@ -1179,7 +1344,8 @@ export async function getAdminOverviewPg(
       .select(
         'id, state, state_type, district, city, pin_code, status, available_categories, updated_at'
       )
-      .order('state', { ascending: true });
+      .order('state', { ascending: true })
+      .limit(1000);
     if (error) throw new Error(error.message);
     return (data || []).map((t) => ({
       id: t.id,
@@ -1202,7 +1368,8 @@ export async function getAdminOverviewPg(
       const { data, error } = await sb
         .from('enquiries')
         .select('id, name, mobile, email, enquiry_type, state, message, status, created_at')
-        .order('created_at', { ascending: false });
+        .order('created_at', { ascending: false })
+        .limit(1000);
       if (error) throw new Error(error.message);
       return (data || []).map((e) => ({
         id: e.id,
@@ -1219,7 +1386,8 @@ export async function getAdminOverviewPg(
     const { data, error } = await sb
       .from('enquiries')
       .select('id, enquiry_type, state, message, status, created_at')
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false })
+      .limit(1000);
     if (error) throw new Error(error.message);
     return (data || []).map((e) => ({
       id: e.id,
@@ -1276,10 +1444,14 @@ export async function getAdminOverviewPg(
     await Promise.all([
       fetchApplications(),
       canSeeCatalogAdmin
-        ? sb.from('products').select('*').order('created_at', { ascending: false })
+        ? sb.from('products').select('*').order('created_at', { ascending: false }).limit(1000)
         : Promise.resolve({ data: [], error: null }),
       canSeeCatalogAdmin
-        ? sb.from('product_categories').select('*').order('sort_order', { ascending: true })
+        ? sb
+            .from('product_categories')
+            .select('*')
+            .order('sort_order', { ascending: true })
+            .limit(200)
         : Promise.resolve({ data: [], error: null }),
       fetchTerritories(),
       fetchEnquiries(),
@@ -1288,6 +1460,7 @@ export async function getAdminOverviewPg(
             .from('admins')
             .select('id, auth_user_id, email, display_name, role, active, permissions, created_at')
             .order('created_at', { ascending: true })
+            .limit(200)
         : Promise.resolve({ data: [], error: null }),
       fetchNotifications(),
       canSeeAdminsAndAudit
@@ -1696,6 +1869,21 @@ export async function updateApplicationWorkflowPg(params: {
   };
 }
 
+function isSafeProductImageUrl(raw: string): boolean {
+  const val = raw.trim();
+  if (!val) return true;
+  if (/[\s\0]/.test(val)) return false;
+  if (val.startsWith('/') && !val.startsWith('//')) {
+    return /^\/[a-zA-Z0-9_./-]+$/.test(val);
+  }
+  try {
+    const parsed = new URL(val);
+    return parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 const ProductUpsertSchema = z.object({
   id: z.string().max(120).optional().default(''),
   name: z.string().trim().min(2).max(160),
@@ -1704,7 +1892,16 @@ const ProductUpsertSchema = z.object({
   description: z.string().trim().min(2).max(1200),
   productInfo: z.string().max(1000).optional().default(''),
   packSizes: z.string().max(200).optional().default(''),
-  imageUrl: z.string().max(500).optional().default(''),
+  imageUrl: z
+    .string()
+    .trim()
+    .max(500)
+    .refine(
+      isSafeProductImageUrl,
+      'Product image URL must be empty, a safe relative asset path (/assets/...), or a valid https:// URL.'
+    )
+    .optional()
+    .default(''),
   status: z.enum(['published', 'draft', 'archived']).default('published'),
   featured: z.boolean().optional().default(false),
   isSample: z.boolean().optional().default(false),

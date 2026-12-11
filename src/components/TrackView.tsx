@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { CheckCircle2, Clock, FileWarning, Search, ShieldCheck } from 'lucide-react';
 import { lookupTrackingRecordDb } from '../services/databaseService';
 import {
@@ -24,16 +24,6 @@ export const TrackView: React.FC<TrackViewProps> = ({ initialRefId = '' }) => {
   const [error, setError] = useState('');
   const [record, setRecord] = useState<TrackingRecord | null>(null);
 
-  useEffect(() => {
-    setRefId(initialRefId);
-    setStep('input');
-    setRecord(null);
-    setOtpInput('');
-    setLast4Input('');
-    setChallengeToken('');
-    setError('');
-  }, [initialRefId]);
-
   const handleRequestVerification = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -44,8 +34,8 @@ export const TrackView: React.FC<TrackViewProps> = ({ initialRefId = '' }) => {
       setError('Enter a valid Application Reference ID (e.g. IND-DLR-2026-123456).');
       return;
     }
-    if (cleanMob.length < 10) {
-      setError('Enter your registered 10-digit mobile number.');
+    if (!/^[6-9][0-9]{9}$/.test(cleanMob)) {
+      setError('Enter your registered 10-digit Indian mobile number starting with 6–9.');
       return;
     }
 
@@ -139,7 +129,7 @@ export const TrackView: React.FC<TrackViewProps> = ({ initialRefId = '' }) => {
 
   const displayChallengeHint = challengeHint
     ? challengeHint.replace(/SMS OTP gateway is NOT CONFIGURED\.\s*/i, '')
-    : `Confirm the last 4 digits of your registered mobile number ending in ****${mobile.slice(-4)}.`;
+    : 'SMS OTP delivery is pending live provider integration. Confirm the last 4 digits of your registered mobile number to verify ownership alongside your Application Reference ID.';
 
   return (
     <div className="bg-slate-50 min-h-[75vh]">

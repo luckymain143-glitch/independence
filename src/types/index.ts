@@ -299,5 +299,10 @@ export interface AuditLogRecord {
 export interface IntegrationStatusResponse {
   email: { configured: boolean; provider: string; status: 'READY' | 'NOT CONFIGURED' };
   whatsapp: { configured: boolean; provider: string; status: 'READY' | 'NOT CONFIGURED' };
-  sms: { configured: boolean; provider: string; status: 'READY' | 'NOT CONFIGURED' };
+  sms: {
+    configured: boolean;
+    provider: string;
+    status: 'READY' | 'NOT CONFIGURED';
+    pendingIntegration?: boolean;
+  };
 }

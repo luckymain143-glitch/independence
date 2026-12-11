@@ -156,13 +156,32 @@ export const OpportunityApplicationView: React.FC<OpportunityApplicationViewProp
     setSubmitError('');
 
     const cleanMobile = mobile.replace(/\D/g, '');
-    if (cleanMobile.length < 10 || cleanMobile.length > 15) {
-      setSubmitError('Please enter a valid 10-digit Indian mobile number.');
+    if (!/^[6-9][0-9]{9}$/.test(cleanMobile)) {
+      setSubmitError('Please enter a valid 10-digit Indian mobile number starting with 6–9.');
       scrollToFormTop();
       return;
     }
     if (!/^[0-9]{6}$/.test(location.pinCode)) {
       setSubmitError('Please enter a valid 6-digit Indian PIN code.');
+      scrollToFormTop();
+      return;
+    }
+    const matchedTerritory = territories.find(
+      (t) =>
+        t.state.toLowerCase() === location.state.toLowerCase() &&
+        t.district.toLowerCase() === location.district.toLowerCase() &&
+        t.pinCode === location.pinCode
+    );
+    if (
+      matchedTerritory &&
+      (matchedTerritory.status === 'closed' ||
+        matchedTerritory.status === 'allocated' ||
+        (matchedTerritory.availableCategories.length > 0 &&
+          !matchedTerritory.availableCategories.includes(category)))
+    ) {
+      setSubmitError(
+        `Applications are currently unavailable for ${location.district}, ${location.state} (PIN ${location.pinCode}) because this territory is marked ${matchedTerritory.status.toUpperCase()} for ${OPPORTUNITY_LABELS[category]}.`
+      );
       scrollToFormTop();
       return;
     }

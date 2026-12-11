@@ -6,13 +6,12 @@ import nodemailer from 'nodemailer';
 import { z, ZodError } from 'zod';
 import {
   ApplicationStatusSchema,
-  ApplicationSubmitSchema,
   checkSupabaseHealth,
+  cleanupVerifiedPendingUploadsPg,
   createSignedDocumentUploadPg,
   deleteProductPg,
   deleteTerritoryPg,
   downloadPrivateDocumentBytesPg,
-  EnquirySubmitSchema,
   getAdminOverviewPg,
   getApplicationDocumentsPg,
   getPublicBootstrapPg,
@@ -39,12 +38,15 @@ import { getSitemapEntries } from './src/data/seoConfig.ts';
 
 const OTP_TTL_MS = 5 * 60 * 1000;
 const MAX_OTP_ENTRIES = 5000;
+const INDIAN_MOBILE_REGEX = /^(?:91)?[6-9][0-9]{9}$/;
 
 interface OtpEntry {
   code: string;
   expiresAt: number;
 }
 
+// Note: In-memory OTP storage is single-instance only. Moving OTP challenges to a persistent
+// Supabase table or Redis store for multi-instance serverless consistency requires schema approval.
 const otpStore = new Map<string, OtpEntry>();
 
 function pruneOtpStore(): void {
@@ -271,6 +273,12 @@ function sendDbError(res: Response, err: unknown): Response {
       error: msg.replace('DUPLICATE_APPLICATION:', '').trim(),
     });
   }
+  if (msg.includes('TERRITORY_RESTRICTED:')) {
+    return res.status(409).json({
+      code: 'TERRITORY_RESTRICTED',
+      error: msg.replace('TERRITORY_RESTRICTED:', '').trim(),
+    });
+  }
   if (msg.includes('DOCUMENT_NOT_FOUND:') || msg.includes('ENQUIRY_NOT_FOUND:')) {
     return res.status(404).json({
       error: msg.replace(/^(DOCUMENT_NOT_FOUND|ENQUIRY_NOT_FOUND):\s*/, '').trim(),
@@ -303,6 +311,11 @@ export function isWhatsappConfigured(): boolean {
 
 export function isSmsConfigured(): boolean {
   return Boolean(process.env.SMS_PROVIDER_API_KEY && process.env.SMS_SENDER_ID);
+}
+
+// Live SMS HTTP dispatch is pending provider-specific integration (e.g., MSG91 / Twilio / DLT gateway).
+export function isSmsLiveDispatchAvailable(): boolean {
+  return false;
 }
 
 async function dispatchNotificationsInternal(params: {
@@ -414,6 +427,14 @@ async function dispatchNotificationsInternal(params: {
     });
   }
 
+  results.push({
+    channel: 'sms',
+    status: 'not_configured',
+    detail: isSmsConfigured()
+      ? 'SMS credentials detected, but live SMS provider HTTP integration is pending.'
+      : 'SMS gateway integration is pending live provider configuration.',
+  });
+
   // Persist masked notification audit logs into Supabase PostgreSQL when available
   const maskedEmail = cleanEmail ? `${cleanEmail.slice(0, 2)}***@${cleanEmail.split('@')[1] || ''}` : '***';
   const maskedMob = cleanMobile.length >= 4 ? `******${cleanMobile.slice(-4)}` : '******';
@@ -437,17 +458,38 @@ export function createApiApp(): express.Express {
 
   app.use(
     helmet({
-      contentSecurityPolicy: false,
+      contentSecurityPolicy:
+        process.env.NODE_ENV === 'production'
+          ? {
+              directives: {
+                defaultSrc: ["'self'"],
+                scriptSrc: ["'self'"],
+                styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+                fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+                imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
+                connectSrc: ["'self'", 'https://*.supabase.co', 'wss://*.supabase.co'],
+                frameSrc: ["'self'", 'blob:'],
+                objectSrc: ["'self'", 'blob:'],
+                baseUri: ["'self'"],
+                formAction: ["'self'"],
+                frameAncestors: ["'self'"],
+              },
+            }
+          : false,
       crossOriginEmbedderPolicy: false,
     })
   );
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
     next();
   });
   app.use(express.json({ limit: '10mb' }));
 
+  // Note: Default MemoryStore rate limiting applies per warm server instance; distributed cross-instance
+  // enforcement across serverless workers requires a shared Redis or database-backed rate-limit store.
   const generalApiLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     max: 180,
@@ -487,13 +529,14 @@ export function createApiApp(): express.Express {
 
   app.get('/api/db/health', async (_req, res) => {
     const db = await checkSupabaseHealth();
-    res.status(db.status === 'READY' ? 200 : 200).json(db);
+    res.status(db.status === 'READY' ? 200 : 503).json(db);
   });
 
   app.get('/api/integrations/status', (_req, res) => {
     const emailConfigured = isSmtpConfigured();
     const whatsappConfigured = isWhatsappConfigured();
-    const smsConfigured = isSmsConfigured();
+    const smsCredentialsPresent = isSmsConfigured();
+    const smsLiveConfigured = smsCredentialsPresent && isSmsLiveDispatchAvailable();
 
     res.json({
       email: {
@@ -507,9 +550,12 @@ export function createApiApp(): express.Express {
         status: whatsappConfigured ? 'READY' : 'NOT CONFIGURED',
       },
       sms: {
-        configured: smsConfigured,
-        provider: smsConfigured ? 'Configured SMS Gateway' : 'SMS / OTP Gateway',
-        status: smsConfigured ? 'READY' : 'NOT CONFIGURED',
+        configured: smsLiveConfigured,
+        provider: smsCredentialsPresent
+          ? 'SMS / OTP Gateway (Credentials set; live provider integration pending)'
+          : 'SMS / OTP Gateway (Pending Integration)',
+        status: smsLiveConfigured ? 'READY' : 'NOT CONFIGURED',
+        pendingIntegration: !smsLiveConfigured,
       },
     });
   });
@@ -584,6 +630,16 @@ export function createApiApp(): express.Express {
     }
   });
 
+  app.post('/api/db/applications/cleanup-pending', sensitiveLimiter, async (req, res) => {
+    try {
+      const pending = Array.isArray(req.body?.pendingDocuments) ? req.body.pendingDocuments : [];
+      const removed = await cleanupVerifiedPendingUploadsPg(pending);
+      return res.json({ ok: true, removed });
+    } catch (err) {
+      return sendDbError(res, err);
+    }
+  });
+
   app.post('/api/db/applications', sensitiveLimiter, async (req, res) => {
     try {
       const result = await submitPartnerApplicationPg(req.body);
@@ -600,6 +656,9 @@ export function createApiApp(): express.Express {
         applicationId: result.applicationId,
       });
     } catch (err) {
+      if (Array.isArray(req.body?.documents)) {
+        await cleanupVerifiedPendingUploadsPg(req.body.documents).catch(() => {});
+      }
       return sendDbError(res, err);
     }
   });
@@ -609,8 +668,10 @@ export function createApiApp(): express.Express {
       const { applicationRefId, mobile, verifiedProof } = req.body || {};
       const cleanRef = String(applicationRefId || '').trim().toUpperCase();
       const cleanMob = String(mobile || '').replace(/\D/g, '');
-      if (!/^[A-Z0-9-]{6,40}$/.test(cleanRef) || !/^[0-9]{10,15}$/.test(cleanMob)) {
-        return res.status(400).json({ error: 'Valid Reference ID and 10-digit mobile number are required.' });
+      if (!/^[A-Z0-9-]{6,40}$/.test(cleanRef) || !INDIAN_MOBILE_REGEX.test(cleanMob)) {
+        return res.status(400).json({
+          error: 'Valid Reference ID and registered 10-digit Indian mobile number are required.',
+        });
       }
       if (!isValidTrackingProof(verifiedProof, cleanRef, cleanMob)) {
         return res.status(401).json({ error: 'Mobile ownership verification is required before tracking.' });
@@ -970,13 +1031,13 @@ export function createApiApp(): express.Express {
     const cleanRef = String(applicationRefId || '').trim().toUpperCase();
     const cleanMobile = String(mobile || '').replace(/\D/g, '');
 
-    if (!/^[A-Z0-9-]{6,40}$/.test(cleanRef) || !/^[0-9]{10,15}$/.test(cleanMobile)) {
-      return res
-        .status(400)
-        .json({ error: 'Provide a valid Application Reference ID and 10-digit mobile number.' });
+    if (!/^[A-Z0-9-]{6,40}$/.test(cleanRef) || !INDIAN_MOBILE_REGEX.test(cleanMobile)) {
+      return res.status(400).json({
+        error: 'Provide a valid Application Reference ID and 10-digit Indian mobile number.',
+      });
     }
 
-    if (isSmsConfigured()) {
+    if (isSmsConfigured() && isSmsLiveDispatchAvailable()) {
       pruneOtpStore();
       const otpCode = String(crypto.randomInt(100000, 999999));
       const key = `${cleanRef}__${cleanMobile}`;
@@ -993,7 +1054,8 @@ export function createApiApp(): express.Express {
     return res.json({
       smsConfigured: false,
       mode: 'CHALLENGE_VERIFICATION',
-      challengeHint: `Complete quick mobile ownership verification by confirming the last 4 digits of your registered mobile number ending in ****${cleanMobile.slice(-4)}.`,
+      challengeHint:
+        'SMS OTP delivery is pending live provider integration. Confirm the last 4 digits of your registered mobile number to match against your Application Reference ID and registered phone.',
       challengeToken,
     });
   });
@@ -1004,7 +1066,14 @@ export function createApiApp(): express.Express {
     const cleanMobile = String(mobile || '').replace(/\D/g, '');
     const key = `${cleanRef}__${cleanMobile}`;
 
-    if (isSmsConfigured()) {
+    if (!/^[A-Z0-9-]{6,40}$/.test(cleanRef) || !INDIAN_MOBILE_REGEX.test(cleanMobile)) {
+      return res.status(400).json({
+        verified: false,
+        error: 'Provide a valid Application Reference ID and 10-digit Indian mobile number.',
+      });
+    }
+
+    if (isSmsConfigured() && isSmsLiveDispatchAvailable()) {
       const entry = otpStore.get(key);
       if (
         !entry ||
@@ -1022,7 +1091,6 @@ export function createApiApp(): express.Express {
 
     const expectedToken = computeChallengeToken(cleanRef, cleanMobile);
     if (
-      cleanMobile.length >= 10 &&
       constantTimeEqual(String(last4Confirm || '').trim(), cleanMobile.slice(-4)) &&
       constantTimeEqual(String(challengeToken || '').trim(), expectedToken)
     ) {
@@ -1070,6 +1138,12 @@ ${routes
     res.send(
       `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /track\nDisallow: /api/\n\nSitemap: ${baseUrl}/sitemap.xml\n`
     );
+  });
+
+  app.use('/api', (req, res) => {
+    res.status(404).json({
+      error: `API endpoint not found: ${req.method} ${req.originalUrl}`,
+    });
   });
 
   app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {

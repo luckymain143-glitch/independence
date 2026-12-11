@@ -1,7 +1,11 @@
 import React, { useState } from 'react';
 import { CheckCircle2, Clock, Mail, MapPin, MessageSquare, Phone, ShieldCheck } from 'lucide-react';
 import { INDIA_LOCATIONS } from '../data/indiaLocations';
-import { DEFAULT_WEBSITE_SETTINGS, resolveConfiguredContactField } from '../data/seedData';
+import {
+  DEFAULT_WEBSITE_SETTINGS,
+  resolveConfiguredContactField,
+  resolveWhatsAppDigits,
+} from '../data/seedData';
 import { submitEnquiryDb } from '../services/databaseService';
 import type { AppRoute, NavigateOptions } from '../data/seoConfigTypes';
 import type { EnquiryRecord, WebsiteSettings } from '../types';
@@ -27,8 +31,8 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings, onNavigate }
     e.preventDefault();
     setError('');
     const cleanMob = mobile.replace(/\D/g, '');
-    if (cleanMob.length < 10) {
-      setError('Please enter a valid 10-digit mobile number.');
+    if (!/^[6-9][0-9]{9}$/.test(cleanMob)) {
+      setError('Please enter a valid 10-digit Indian mobile number starting with 6–9.');
       return;
     }
     setSubmitting(true);
@@ -54,7 +58,10 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings, onNavigate }
     }
   };
 
-  const cleanWa = (settings.whatsappNumber || '').replace(/\D/g, '');
+  const cleanWa = resolveWhatsAppDigits(
+    settings.whatsappNumber,
+    DEFAULT_WEBSITE_SETTINGS.whatsappNumber || '918114284140'
+  );
   const officeAddress = resolveConfiguredContactField(
     settings.officeAddress,
     DEFAULT_WEBSITE_SETTINGS.officeAddress || ''
@@ -155,8 +162,11 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings, onNavigate }
 
             {cleanWa.length >= 10 && (
               <div className="pt-2 border-t border-slate-100">
-                <p className="text-xs font-semibold text-slate-500 mb-2">
+                <p className="text-xs font-semibold text-slate-500 mb-1">
                   WhatsApp Business Support
+                </p>
+                <p className="text-sm font-mono-tabular font-medium text-slate-800 mb-2.5">
+                  +{cleanWa.startsWith('91') && cleanWa.length === 12 ? `91 ${cleanWa.slice(2)}` : cleanWa}
                 </p>
                 <a
                   href={`https://wa.me/${cleanWa}`}

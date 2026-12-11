@@ -167,6 +167,26 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [wfPendingDocs, setWfPendingDocs] = useState('');
   const [savingWorkflow, setSavingWorkflow] = useState(false);
 
+  // Action loading guards (prevent double-submission)
+  const [syncingSeed, setSyncingSeed] = useState(false);
+  const [savingProduct, setSavingProduct] = useState(false);
+  const [deletingProductId, setDeletingProductId] = useState<string | null>(null);
+  const [savingTerritory, setSavingTerritory] = useState(false);
+  const [deletingTerritoryId, setDeletingTerritoryId] = useState<string | null>(null);
+  const [savingInvestment, setSavingInvestment] = useState(false);
+  const [savingCms, setSavingCms] = useState(false);
+  const [updatingEnquiryId, setUpdatingEnquiryId] = useState<string | null>(null);
+  const [savingAdmin, setSavingAdmin] = useState(false);
+  const [togglingAdminId, setTogglingAdminId] = useState<string | null>(null);
+  const [verifyingDocId, setVerifyingDocId] = useState<string | null>(null);
+
+  // Client-side table pagination (25 rows per page)
+  const ADMIN_PAGE_SIZE = 25;
+  const [appPage, setAppPage] = useState(1);
+  const [prodPage, setProdPage] = useState(1);
+  const [terrPage, setTerrPage] = useState(1);
+  const [enqPage, setEnqPage] = useState(1);
+
   // Product editor state
   const [prodForm, setProdForm] = useState<Partial<Product>>({
     name: '',
@@ -194,10 +214,17 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
   // Investment editor
   const [editInvType, setEditInvType] = useState<OpportunityCategory>('dealership');
-  const [invDraft, setInvDraft] = useState<InvestmentSetting>(investments.dealership);
+  const [invDrafts, setInvDrafts] = useState<
+    Partial<Record<OpportunityCategory, InvestmentSetting>>
+  >({});
+  const invDraft = invDrafts[editInvType] ?? investments[editInvType];
+  const setInvDraft = (next: InvestmentSetting) =>
+    setInvDrafts((prev) => ({ ...prev, [editInvType]: next }));
 
   // Website CMS editor
-  const [cmsDraft, setCmsDraft] = useState<WebsiteSettings>(settings);
+  const [cmsDraftEdits, setCmsDraftEdits] = useState<WebsiteSettings | null>(null);
+  const cmsDraft = cmsDraftEdits ?? settings;
+  const setCmsDraft = (next: WebsiteSettings) => setCmsDraftEdits(next);
 
   // Admin user form
   const [newAdmin, setNewAdmin] = useState<AdminUserRecord>({
@@ -211,14 +238,6 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     permissions: [],
     inviteViaEmail: true,
   });
-
-  useEffect(() => {
-    setInvDraft(investments[editInvType]);
-  }, [editInvType, investments]);
-
-  useEffect(() => {
-    setCmsDraft(settings);
-  }, [settings]);
 
   useEffect(() => {
     return () => {
@@ -467,6 +486,24 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     }
   };
 
+  const filteredApps = useMemo(() => {
+    const q = searchApp.trim().toLowerCase();
+    return applications.filter((a) => {
+      if (filterCat !== 'all' && a.category !== filterCat) return false;
+      if (filterStatus !== 'all' && a.status !== filterStatus) return false;
+      if (filterState && a.state !== filterState) return false;
+      if (
+        q &&
+        !a.applicationRefId.toLowerCase().includes(q) &&
+        !a.applicantName.toLowerCase().includes(q) &&
+        !a.mobile.includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [applications, filterCat, filterStatus, filterState, searchApp]);
+
   const handleExportCsv = () => {
     const headers = isSuperAdmin
       ? [
@@ -532,23 +569,49 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     URL.revokeObjectURL(url);
   };
 
-  const filteredApps = useMemo(() => {
-    const q = searchApp.trim().toLowerCase();
-    return applications.filter((a) => {
-      if (filterCat !== 'all' && a.category !== filterCat) return false;
-      if (filterStatus !== 'all' && a.status !== filterStatus) return false;
-      if (filterState && a.state !== filterState) return false;
-      if (
-        q &&
-        !a.applicationRefId.toLowerCase().includes(q) &&
-        !a.applicantName.toLowerCase().includes(q) &&
-        !a.mobile.includes(q)
-      ) {
-        return false;
-      }
-      return true;
-    });
-  }, [applications, filterCat, filterStatus, filterState, searchApp]);
+  const appTotalPages = Math.max(1, Math.ceil(filteredApps.length / ADMIN_PAGE_SIZE));
+  const safeAppPage = Math.min(appPage, appTotalPages);
+  const pagedApps = useMemo(
+    () =>
+      filteredApps.slice(
+        (safeAppPage - 1) * ADMIN_PAGE_SIZE,
+        safeAppPage * ADMIN_PAGE_SIZE
+      ),
+    [filteredApps, safeAppPage]
+  );
+
+  const prodTotalPages = Math.max(1, Math.ceil(allProducts.length / ADMIN_PAGE_SIZE));
+  const safeProdPage = Math.min(prodPage, prodTotalPages);
+  const pagedProducts = useMemo(
+    () =>
+      allProducts.slice(
+        (safeProdPage - 1) * ADMIN_PAGE_SIZE,
+        safeProdPage * ADMIN_PAGE_SIZE
+      ),
+    [allProducts, safeProdPage]
+  );
+
+  const terrTotalPages = Math.max(1, Math.ceil(adminTerritories.length / ADMIN_PAGE_SIZE));
+  const safeTerrPage = Math.min(terrPage, terrTotalPages);
+  const pagedTerritories = useMemo(
+    () =>
+      adminTerritories.slice(
+        (safeTerrPage - 1) * ADMIN_PAGE_SIZE,
+        safeTerrPage * ADMIN_PAGE_SIZE
+      ),
+    [adminTerritories, safeTerrPage]
+  );
+
+  const enqTotalPages = Math.max(1, Math.ceil(enquiries.length / ADMIN_PAGE_SIZE));
+  const safeEnqPage = Math.min(enqPage, enqTotalPages);
+  const pagedEnquiries = useMemo(
+    () =>
+      enquiries.slice(
+        (safeEnqPage - 1) * ADMIN_PAGE_SIZE,
+        safeEnqPage * ADMIN_PAGE_SIZE
+      ),
+    [enquiries, safeEnqPage]
+  );
 
   const kpis = useMemo(() => {
     const total = applications.length;
@@ -853,9 +916,11 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           {isSuperAdmin && (
             <button
               type="button"
+              disabled={syncingSeed}
               onClick={async () => {
-                if (!user.email) return;
+                if (!user.email || syncingSeed) return;
                 setErrorBanner('');
+                setSyncingSeed(true);
                 try {
                   await seedDefaultCatalogDb();
                   await onRefreshPublicData();
@@ -869,11 +934,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       ? err.message
                       : 'Failed to synchronize PostgreSQL seed data.'
                   );
+                } finally {
+                  setSyncingSeed(false);
                 }
               }}
-              className="w-full px-3 py-2 bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-amber-300 rounded-lg text-left"
+              className="w-full px-3 py-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-60 text-xs font-semibold text-amber-300 rounded-lg text-left"
             >
-              Sync Default Seed to PostgreSQL
+              {syncingSeed ? 'Syncing Seed Data...' : 'Sync Default Seed to PostgreSQL'}
             </button>
           )}
           <button
@@ -964,6 +1031,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                         type="button"
                         onClick={() => {
                           setFilterCat(cat);
+                          setAppPage(1);
                           setActiveTab('applications');
                         }}
                         className="bg-white border border-slate-200 rounded-xl p-5 text-left hover:border-[#0F2447] transition-colors"
@@ -1015,13 +1083,19 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               <input
                 type="search"
                 value={searchApp}
-                onChange={(e) => setSearchApp(e.target.value)}
+                onChange={(e) => {
+                  setSearchApp(e.target.value);
+                  setAppPage(1);
+                }}
                 placeholder="Search Ref ID, Name, Mobile..."
                 className="px-3 py-2 text-xs border border-slate-300 rounded-lg w-60"
               />
               <select
                 value={filterCat}
-                onChange={(e) => setFilterCat(e.target.value)}
+                onChange={(e) => {
+                  setFilterCat(e.target.value);
+                  setAppPage(1);
+                }}
                 className="px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg"
               >
                 <option value="all">All Categories</option>
@@ -1032,7 +1106,10 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               </select>
               <select
                 value={filterState}
-                onChange={(e) => setFilterState(e.target.value)}
+                onChange={(e) => {
+                  setFilterState(e.target.value);
+                  setAppPage(1);
+                }}
                 className="px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg"
               >
                 <option value="">All States / UTs</option>
@@ -1044,7 +1121,10 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               </select>
               <select
                 value={filterStatus}
-                onChange={(e) => setFilterStatus(e.target.value)}
+                onChange={(e) => {
+                  setFilterStatus(e.target.value);
+                  setAppPage(1);
+                }}
                 className="px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg"
               >
                 <option value="all">All Statuses</option>
@@ -1085,7 +1165,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       </td>
                     </tr>
                   ) : (
-                    filteredApps.map((app) => (
+                    pagedApps.map((app) => (
                       <tr key={app.id} className="hover:bg-slate-50">
                         <td className="px-4 py-3 font-mono-tabular font-semibold text-[#0F2447]">
                           {app.applicationRefId}
@@ -1114,6 +1194,36 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   )}
                 </tbody>
               </table>
+              {filteredApps.length > 0 && (
+                <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
+                  <span>
+                    Showing {(safeAppPage - 1) * ADMIN_PAGE_SIZE + 1}–
+                    {Math.min(safeAppPage * ADMIN_PAGE_SIZE, filteredApps.length)} of{' '}
+                    {filteredApps.length} applications
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={safeAppPage <= 1}
+                      onClick={() => setAppPage(Math.max(1, safeAppPage - 1))}
+                      className="px-3 py-1.5 bg-white border border-slate-300 rounded font-semibold disabled:opacity-50"
+                    >
+                      Previous
+                    </button>
+                    <span className="font-mono-tabular">
+                      Page {safeAppPage} of {appTotalPages}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={safeAppPage >= appTotalPages}
+                      onClick={() => setAppPage(Math.min(appTotalPages, safeAppPage + 1))}
+                      className="px-3 py-1.5 bg-white border border-slate-300 rounded font-semibold disabled:opacity-50"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Selected Application Detail Inspector */}
@@ -1306,9 +1416,11 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                             {canUpdateWorkflow && (
                             <button
                               type="button"
+                              disabled={verifyingDocId === d.id}
                               onClick={async () => {
-                                if (!user?.email) return;
+                                if (!user?.email || verifyingDocId === d.id) return;
                                 setErrorBanner('');
+                                setVerifyingDocId(d.id);
                                 try {
                                   await verifyApplicationDocumentDb(
                                     selectedApp.id,
@@ -1326,11 +1438,17 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                       ? err.message
                                       : 'Unable to update document verification status.'
                                   );
+                                } finally {
+                                  setVerifyingDocId(null);
                                 }
                               }}
-                              className="px-2.5 py-1.5 bg-[#0F2447] text-white rounded text-xs font-semibold"
+                              className="px-2.5 py-1.5 bg-[#0F2447] text-white rounded text-xs font-semibold disabled:opacity-60"
                             >
-                              {d.verified ? 'Unverify' : 'Verify'}
+                              {verifyingDocId === d.id
+                                ? 'Updating...'
+                                : d.verified
+                                  ? 'Unverify'
+                                  : 'Verify'}
                             </button>
                             )}
                           </div>
@@ -1479,8 +1597,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               id="admin-product-form"
               onSubmit={async (e) => {
                 e.preventDefault();
-                if (!user?.email) return;
+                if (!user?.email || savingProduct) return;
                 setErrorBanner('');
+                setSavingProduct(true);
                 try {
                   const cat = categories.find((c) => c.id === prodForm.categoryId);
                   await saveProductDb({
@@ -1512,6 +1631,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   setStatusBanner('Product saved to Supabase PostgreSQL catalogue.');
                 } catch (err) {
                   setErrorBanner(err instanceof Error ? err.message : 'Unable to save product.');
+                } finally {
+                  setSavingProduct(false);
                 }
               }}
               className="bg-white border border-slate-200 rounded-xl p-6 space-y-4"
@@ -1627,10 +1748,19 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 </label>
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0F2447] text-white text-xs font-semibold rounded-lg"
+                  disabled={savingProduct}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0F2447] text-white text-xs font-semibold rounded-lg disabled:opacity-60"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>{prodForm.id ? 'Update Product' : 'Save Product'}</span>
+                  <span>
+                    {savingProduct
+                      ? prodForm.id
+                        ? 'Updating Product...'
+                        : 'Saving Product...'
+                      : prodForm.id
+                        ? 'Update Product'
+                        : 'Save Product'}
+                  </span>
                 </button>
               </div>
             </form>
@@ -1646,49 +1776,92 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {allProducts.map((p) => (
-                    <tr key={p.id}>
-                      <td className="px-4 py-3 font-semibold">{p.name}</td>
-                      <td className="px-4 py-3">{p.categoryName}</td>
-                      <td className="px-4 py-3 uppercase font-mono">{p.status}</td>
-                      <td className="px-4 py-3 text-right space-x-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setProdForm(p);
-                            document
-                              .getElementById('admin-product-form')
-                              ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                          }}
-                          className="text-[#0F2447] font-semibold hover:underline"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            if (!user?.email) return;
-                            setErrorBanner('');
-                            try {
-                              await deleteProductDb(p.id);
-                              await onRefreshPublicData();
-                              await loadAdminDatasets();
-                              setStatusBanner(`Removed product "${p.name}" from PostgreSQL.`);
-                            } catch (err) {
-                              setErrorBanner(
-                                err instanceof Error ? err.message : 'Unable to remove product.'
-                              );
-                            }
-                          }}
-                          className="text-red-700 font-semibold hover:underline"
-                        >
-                          Remove
-                        </button>
+                  {allProducts.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="px-4 py-6 text-center text-slate-500">
+                        No products configured in catalog.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    pagedProducts.map((p) => (
+                      <tr key={p.id}>
+                        <td className="px-4 py-3 font-semibold">{p.name}</td>
+                        <td className="px-4 py-3">{p.categoryName}</td>
+                        <td className="px-4 py-3 uppercase font-mono">{p.status}</td>
+                        <td className="px-4 py-3 text-right space-x-2">
+                          <button
+                            type="button"
+                            disabled={savingProduct || deletingProductId === p.id}
+                            onClick={() => {
+                              setProdForm(p);
+                              document
+                                .getElementById('admin-product-form')
+                                ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                            }}
+                            className="text-[#0F2447] font-semibold hover:underline disabled:opacity-50"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            disabled={deletingProductId === p.id}
+                            onClick={async () => {
+                              if (!user?.email || deletingProductId === p.id) return;
+                              setErrorBanner('');
+                              setDeletingProductId(p.id);
+                              try {
+                                await deleteProductDb(p.id);
+                                await onRefreshPublicData();
+                                await loadAdminDatasets();
+                                setStatusBanner(`Removed product "${p.name}" from PostgreSQL.`);
+                              } catch (err) {
+                                setErrorBanner(
+                                  err instanceof Error ? err.message : 'Unable to remove product.'
+                                );
+                              } finally {
+                                setDeletingProductId(null);
+                              }
+                            }}
+                            className="text-red-700 font-semibold hover:underline disabled:opacity-50"
+                          >
+                            {deletingProductId === p.id ? 'Removing...' : 'Remove'}
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
+              {allProducts.length > 0 && (
+                <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
+                  <span>
+                    Showing {(safeProdPage - 1) * ADMIN_PAGE_SIZE + 1}–
+                    {Math.min(safeProdPage * ADMIN_PAGE_SIZE, allProducts.length)} of{' '}
+                    {allProducts.length} products
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={safeProdPage <= 1}
+                      onClick={() => setProdPage(Math.max(1, safeProdPage - 1))}
+                      className="px-3 py-1.5 bg-white border border-slate-300 rounded font-semibold disabled:opacity-50"
+                    >
+                      Previous
+                    </button>
+                    <span className="font-mono-tabular">
+                      Page {safeProdPage} of {prodTotalPages}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={safeProdPage >= prodTotalPages}
+                      onClick={() => setProdPage(Math.min(prodTotalPages, safeProdPage + 1))}
+                      className="px-3 py-1.5 bg-white border border-slate-300 rounded font-semibold disabled:opacity-50"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -1701,12 +1874,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               id="admin-territory-form"
               onSubmit={async (e) => {
                 e.preventDefault();
-                if (!user?.email) return;
+                if (!user?.email || savingTerritory) return;
                 setErrorBanner('');
                 if (!/^[0-9]{6}$/.test(terrForm.pinCode)) {
                   setErrorBanner('Territory PIN code must be exactly 6 digits.');
                   return;
                 }
+                setSavingTerritory(true);
                 try {
                   const stObj = INDIA_LOCATIONS.find((s) => s.name === terrForm.state);
                   await saveTerritoryDb({
@@ -1740,6 +1914,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   setStatusBanner('Territory rule saved to Supabase PostgreSQL.');
                 } catch (err) {
                   setErrorBanner(err instanceof Error ? err.message : 'Unable to save territory.');
+                } finally {
+                  setSavingTerritory(false);
                 }
               }}
               className="bg-white border border-slate-200 rounded-xl p-6 space-y-4"
@@ -1881,9 +2057,16 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               </div>
               <button
                 type="submit"
-                className="px-4 py-2 bg-[#0F2447] text-white text-xs font-semibold rounded-lg"
+                disabled={savingTerritory}
+                className="px-4 py-2 bg-[#0F2447] text-white text-xs font-semibold rounded-lg disabled:opacity-60"
               >
-                {terrForm.id ? 'Update Territory Rule' : 'Save Territory Rule'}
+                {savingTerritory
+                  ? terrForm.id
+                    ? 'Updating Territory...'
+                    : 'Saving Territory...'
+                  : terrForm.id
+                    ? 'Update Territory Rule'
+                    : 'Save Territory Rule'}
               </button>
             </form>
             ) : (
@@ -1914,7 +2097,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       </td>
                     </tr>
                   ) : (
-                    adminTerritories.map((t) => (
+                    pagedTerritories.map((t) => (
                       <tr key={t.id}>
                         <td className="px-4 py-3 font-semibold">{t.state}</td>
                         <td className="px-4 py-3">
@@ -1936,6 +2119,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                         <td className="px-4 py-3 text-right space-x-3">
                           <button
                             type="button"
+                            disabled={savingTerritory || deletingTerritoryId === t.id}
                             onClick={() => {
                               setTerrForm({
                                 id: t.id,
@@ -1951,15 +2135,18 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                 .getElementById('admin-territory-form')
                                 ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                             }}
-                            className="text-[#0F2447] font-semibold hover:underline"
+                            className="text-[#0F2447] font-semibold hover:underline disabled:opacity-50"
                           >
                             Edit
                           </button>
                           <button
                             type="button"
+                            disabled={deletingTerritoryId === t.id}
+                            aria-label={`Delete territory ${t.city}, ${t.state}`}
                             onClick={async () => {
-                              if (!user?.email) return;
+                              if (!user?.email || deletingTerritoryId === t.id) return;
                               setErrorBanner('');
+                              setDeletingTerritoryId(t.id);
                               try {
                                 await deleteTerritoryDb(t.id);
                                 await onRefreshPublicData();
@@ -1969,9 +2156,11 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                 setErrorBanner(
                                   err instanceof Error ? err.message : 'Unable to delete territory.'
                                 );
+                              } finally {
+                                setDeletingTerritoryId(null);
                               }
                             }}
-                            className="text-red-700"
+                            className="text-red-700 disabled:opacity-50"
                           >
                             <Trash2 className="w-4 h-4 inline" />
                           </button>
@@ -1982,6 +2171,36 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   )}
                 </tbody>
               </table>
+              {adminTerritories.length > 0 && (
+                <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
+                  <span>
+                    Showing {(safeTerrPage - 1) * ADMIN_PAGE_SIZE + 1}–
+                    {Math.min(safeTerrPage * ADMIN_PAGE_SIZE, adminTerritories.length)} of{' '}
+                    {adminTerritories.length} territory rules
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={safeTerrPage <= 1}
+                      onClick={() => setTerrPage(Math.max(1, safeTerrPage - 1))}
+                      className="px-3 py-1.5 bg-white border border-slate-300 rounded font-semibold disabled:opacity-50"
+                    >
+                      Previous
+                    </button>
+                    <span className="font-mono-tabular">
+                      Page {safeTerrPage} of {terrTotalPages}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={safeTerrPage >= terrTotalPages}
+                      onClick={() => setTerrPage(Math.min(terrTotalPages, safeTerrPage + 1))}
+                      className="px-3 py-1.5 bg-white border border-slate-300 rounded font-semibold disabled:opacity-50"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -2162,22 +2381,31 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
             <button
               type="button"
+              disabled={savingInvestment}
               onClick={async () => {
-                if (!user?.email) return;
+                if (!user?.email || savingInvestment) return;
                 setErrorBanner('');
+                setSavingInvestment(true);
                 try {
                   await saveInvestmentSettingDb(invDraft);
                   await onRefreshPublicData();
+                  setInvDrafts((prev) => {
+                    const next = { ...prev };
+                    delete next[editInvType];
+                    return next;
+                  });
                   setStatusBanner(`Updated investment terms for ${invDraft.title} in PostgreSQL.`);
                 } catch (err) {
                   setErrorBanner(
                     err instanceof Error ? err.message : 'Unable to save investment terms.'
                   );
+                } finally {
+                  setSavingInvestment(false);
                 }
               }}
-              className="px-5 py-2.5 bg-[#0F2447] text-white text-xs font-semibold rounded-lg"
+              className="px-5 py-2.5 bg-[#0F2447] text-white text-xs font-semibold rounded-lg disabled:opacity-60"
             >
-              Save Commercial Terms
+              {savingInvestment ? 'Saving Commercial Terms...' : 'Save Commercial Terms'}
             </button>
           </div>
         )}
@@ -2402,22 +2630,27 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
             <button
               type="button"
+              disabled={savingCms}
               onClick={async () => {
-                if (!user?.email) return;
+                if (!user?.email || savingCms) return;
                 setErrorBanner('');
+                setSavingCms(true);
                 try {
                   await saveWebsiteSettingsDb(cmsDraft);
                   await onRefreshPublicData();
+                  setCmsDraftEdits(null);
                   setStatusBanner('Website content and contact details published to PostgreSQL.');
                 } catch (err) {
                   setErrorBanner(
                     err instanceof Error ? err.message : 'Unable to publish website settings.'
                   );
+                } finally {
+                  setSavingCms(false);
                 }
               }}
-              className="px-5 py-2.5 bg-[#0F2447] text-white text-xs font-semibold rounded-lg"
+              className="px-5 py-2.5 bg-[#0F2447] text-white text-xs font-semibold rounded-lg disabled:opacity-60"
             >
-              Publish Website Settings
+              {savingCms ? 'Publishing Website Settings...' : 'Publish Website Settings'}
             </button>
           </div>
         )}
@@ -2442,7 +2675,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     </td>
                   </tr>
                 ) : (
-                  enquiries.map((enq) => (
+                  pagedEnquiries.map((enq) => (
                     <tr key={enq.id}>
                       <td className="px-4 py-3">
                         <div className="font-semibold">{enq.name}</div>
@@ -2455,10 +2688,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       <td className="px-4 py-3">
                         <select
                           value={enq.status}
-                          disabled={!canUpdateEnquiries}
+                          disabled={!canUpdateEnquiries || updatingEnquiryId === enq.id}
                           onChange={async (e) => {
-                            if (!user?.email || !canUpdateEnquiries) return;
+                            if (!user?.email || !canUpdateEnquiries || updatingEnquiryId === enq.id) {
+                              return;
+                            }
                             setErrorBanner('');
+                            setUpdatingEnquiryId(enq.id);
                             const next = e.target.value as EnquiryRecord['status'];
                             try {
                               await updateEnquiryStatusDb(enq.id, next);
@@ -2473,6 +2709,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                   ? err.message
                                   : 'Unable to update enquiry status.'
                               );
+                            } finally {
+                              setUpdatingEnquiryId(null);
                             }
                           }}
                           className="px-2 py-1 border border-slate-300 rounded bg-white disabled:opacity-60"
@@ -2487,6 +2725,36 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 )}
               </tbody>
             </table>
+            {enquiries.length > 0 && (
+              <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
+                <span>
+                  Showing {(safeEnqPage - 1) * ADMIN_PAGE_SIZE + 1}–
+                  {Math.min(safeEnqPage * ADMIN_PAGE_SIZE, enquiries.length)} of{' '}
+                  {enquiries.length} enquiries
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={safeEnqPage <= 1}
+                    onClick={() => setEnqPage(Math.max(1, safeEnqPage - 1))}
+                    className="px-3 py-1.5 bg-white border border-slate-300 rounded font-semibold disabled:opacity-50"
+                  >
+                    Previous
+                  </button>
+                  <span className="font-mono-tabular">
+                    Page {safeEnqPage} of {enqTotalPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={safeEnqPage >= enqTotalPages}
+                    onClick={() => setEnqPage(Math.min(enqTotalPages, safeEnqPage + 1))}
+                    className="px-3 py-1.5 bg-white border border-slate-300 rounded font-semibold disabled:opacity-50"
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -2546,6 +2814,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 {integrations &&
                   (['email', 'whatsapp', 'sms'] as const).map((k) => {
                     const item = integrations[k];
+                    const isSmsPending = k === 'sms' && !item.configured;
                     return (
                       <div key={k} className="p-4 bg-slate-50 border border-slate-200 rounded-lg">
                         <p className="font-bold text-[#0F2447] uppercase">{k}</p>
@@ -2555,7 +2824,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                             item.configured ? 'text-[#15803D]' : 'text-amber-700'
                           }`}
                         >
-                          {item.status}
+                          {isSmsPending ? 'PENDING INTEGRATION' : item.status}
                         </p>
                       </div>
                     );
@@ -2609,8 +2878,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
-                  if (!user?.email) return;
+                  if (!user?.email || savingAdmin) return;
                   setErrorBanner('');
+                  setSavingAdmin(true);
                   try {
                     const res = await saveAdminUserDb(newAdmin);
                     setNewAdmin({
@@ -2634,6 +2904,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     setErrorBanner(
                       err instanceof Error ? err.message : 'Unable to save administrator role.'
                     );
+                  } finally {
+                    setSavingAdmin(false);
                   }
                 }}
                 className="space-y-4 text-xs"
@@ -2678,9 +2950,14 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   </select>
                   <button
                     type="submit"
-                    className="px-4 py-2 bg-[#0F2447] text-white font-semibold rounded-lg"
+                    disabled={savingAdmin}
+                    className="px-4 py-2 bg-[#0F2447] text-white font-semibold rounded-lg disabled:opacity-60"
                   >
-                    {newAdmin.id ? 'Update Delegated Admin' : 'Grant Restricted Access'}
+                    {savingAdmin
+                      ? 'Saving Admin...'
+                      : newAdmin.id
+                        ? 'Update Delegated Admin'
+                        : 'Grant Restricted Access'}
                   </button>
                 </div>
 
@@ -2801,8 +3078,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                               </span>
                             </td>
                             <td className="px-3 py-2 text-right space-x-2">
-                              {adm.id !== 'admin_bootstrap_super' &&
-                                adm.email.toLowerCase() !== 'luckymain143@gmail.com' && (
+                              {adm.id !== 'admin_bootstrap_super' && adm.role !== 'super_admin' && (
                                   <>
                                     <button
                                       type="button"
@@ -2819,8 +3095,11 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                     </button>
                                     <button
                                       type="button"
+                                      disabled={togglingAdminId === adm.id}
                                       onClick={async () => {
+                                        if (togglingAdminId === adm.id) return;
                                         setErrorBanner('');
+                                        setTogglingAdminId(adm.id);
                                         try {
                                           await saveAdminUserDb({
                                             ...adm,
@@ -2837,16 +3116,21 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                               ? err.message
                                               : 'Unable to update admin status.'
                                           );
+                                        } finally {
+                                          setTogglingAdminId(null);
                                         }
                                       }}
-                                      className="text-amber-700 font-semibold hover:underline"
+                                      className="text-amber-700 font-semibold hover:underline disabled:opacity-50"
                                     >
-                                      {adm.active ? 'Disable' : 'Activate'}
+                                      {togglingAdminId === adm.id
+                                        ? 'Updating...'
+                                        : adm.active
+                                          ? 'Disable'
+                                          : 'Activate'}
                                     </button>
                                   </>
                                 )}
-                              {(adm.id === 'admin_bootstrap_super' ||
-                                adm.email.toLowerCase() === 'luckymain143@gmail.com') && (
+                              {(adm.id === 'admin_bootstrap_super' || adm.role === 'super_admin') && (
                                 <span className="font-mono text-slate-400">Protected</span>
                               )}
                             </td>

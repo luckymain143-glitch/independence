@@ -222,7 +222,7 @@ export async function signOutAdmin(): Promise<void> {
 
 async function parseApiJson<T>(res: Response): Promise<T> {
   const text = await res.text();
-  let parsed: Record<string, unknown> = {};
+  let parsed: Record<string, unknown>;
   try {
     parsed = text ? (JSON.parse(text) as Record<string, unknown>) : {};
   } catch {
@@ -244,7 +244,24 @@ async function parseApiJson<T>(res: Response): Promise<T> {
 
 export async function fetchSupabaseHealth(): Promise<SupabaseHealthStatus> {
   const res = await fetch('/api/db/health', { cache: 'no-store' });
-  return parseApiJson<SupabaseHealthStatus>(res);
+  const text = await res.text();
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+  } catch {
+    throw new Error(`Unexpected health check response (HTTP ${res.status}).`);
+  }
+  if (typeof parsed.status === 'string') {
+    return parsed as unknown as SupabaseHealthStatus;
+  }
+  if (!res.ok) {
+    throw new Error(
+      typeof parsed.error === 'string'
+        ? parsed.error
+        : `Database health check failed with status ${res.status}.`
+    );
+  }
+  return parsed as unknown as SupabaseHealthStatus;
 }
 
 export async function fetchIntegrationStatus(): Promise<IntegrationStatusResponse> {
@@ -259,7 +276,12 @@ export async function fetchIntegrationStatus(): Promise<IntegrationStatusRespons
   return {
     email: { configured: false, provider: 'SMTP (No credentials set)', status: 'NOT CONFIGURED' },
     whatsapp: { configured: false, provider: 'WhatsApp Business Cloud API', status: 'NOT CONFIGURED' },
-    sms: { configured: false, provider: 'SMS / OTP Gateway', status: 'NOT CONFIGURED' },
+    sms: {
+      configured: false,
+      provider: 'SMS / OTP Gateway (Pending Integration)',
+      status: 'NOT CONFIGURED',
+      pendingIntegration: true,
+    },
   };
 }
 
@@ -361,7 +383,10 @@ async function fetchPublicCatalogViaPublishableKey(): Promise<PublicBootstrapPay
           ws.contact_phone,
           DEFAULT_WEBSITE_SETTINGS.contactPhone || ''
         ),
-        whatsappNumber: ws.whatsapp_number || '',
+        whatsappNumber: resolveConfiguredContactField(
+          ws.whatsapp_number,
+          DEFAULT_WEBSITE_SETTINGS.whatsappNumber || ''
+        ),
         officeAddress: resolveConfiguredContactField(
           ws.office_address,
           DEFAULT_WEBSITE_SETTINGS.officeAddress || ''
@@ -476,6 +501,24 @@ function fileToDataUrl(file: File): Promise<string> {
   });
 }
 
+const MAX_INLINE_APPLICATION_JSON_BYTES = Math.floor(3.5 * 1024 * 1024);
+
+async function cleanupPendingUploadsClient(
+  pendingDocuments: Array<{
+    storagePath: string;
+    mimeType: UploadedDocumentInput['mimeType'];
+    fileSize: number;
+    uploadProof: string;
+  }>
+): Promise<void> {
+  if (pendingDocuments.length === 0) return;
+  await fetch('/api/db/applications/cleanup-pending', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pendingDocuments }),
+  }).catch(() => {});
+}
+
 export async function submitPartnerApplicationDb(input: {
   category: OpportunityCategory;
   applicantName: string;
@@ -501,82 +544,121 @@ export async function submitPartnerApplicationDb(input: {
     storagePath?: string;
     uploadProof?: string;
   }> = [];
+  const pendingUploaded: Array<{
+    storagePath: string;
+    mimeType: UploadedDocumentInput['mimeType'];
+    fileSize: number;
+    uploadProof: string;
+  }> = [];
 
-  for (const d of input.documents) {
-    if (sb && d.file) {
-      try {
-        const signRes = await fetch('/api/db/applications/upload-url', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            draftId,
-            fileName: d.fileName,
-            mimeType: d.mimeType,
-            fileSize: d.fileSize,
-          }),
-        });
-        if (signRes.ok) {
-          const signed = (await signRes.json()) as {
-            storagePath: string;
-            token: string;
-            uploadProof: string;
-          };
-          const { error: upErr } = await sb.storage
-            .from('partner-documents')
-            .uploadToSignedUrl(signed.storagePath, signed.token, d.file, {
-              contentType: d.mimeType,
-            });
-          if (!upErr) {
-            preparedDocs.push({
-              docType: d.docType,
+  try {
+    let inlineDataUrlBytes = 0;
+
+    for (const d of input.documents) {
+      if (sb && d.file) {
+        try {
+          const signRes = await fetch('/api/db/applications/upload-url', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              draftId,
               fileName: d.fileName,
               mimeType: d.mimeType,
               fileSize: d.fileSize,
-              storagePath: signed.storagePath,
-              uploadProof: signed.uploadProof,
-            });
-            continue;
+            }),
+          });
+          if (signRes.ok) {
+            const signed = (await signRes.json()) as {
+              storagePath: string;
+              token: string;
+              uploadProof: string;
+            };
+            const { error: upErr } = await sb.storage
+              .from('partner-documents')
+              .uploadToSignedUrl(signed.storagePath, signed.token, d.file, {
+                contentType: d.mimeType,
+              });
+            if (!upErr) {
+              const entry = {
+                storagePath: signed.storagePath,
+                mimeType: d.mimeType,
+                fileSize: d.fileSize,
+                uploadProof: signed.uploadProof,
+              };
+              pendingUploaded.push(entry);
+              preparedDocs.push({
+                docType: d.docType,
+                fileName: d.fileName,
+                mimeType: d.mimeType,
+                fileSize: d.fileSize,
+                storagePath: signed.storagePath,
+                uploadProof: signed.uploadProof,
+              });
+              continue;
+            }
           }
+        } catch {
+          // Fall through to inline relay fallback for smaller files
         }
-      } catch {
-        // Fall through to inline relay fallback for smaller files
       }
+
+      const fallbackDataUrl = d.dataUrl || (d.file ? await fileToDataUrl(d.file) : '');
+      if (!fallbackDataUrl) {
+        throw new Error(`Unable to prepare document "${d.fileName}" for private upload.`);
+      }
+      inlineDataUrlBytes += fallbackDataUrl.length;
+      if (inlineDataUrlBytes > MAX_INLINE_APPLICATION_JSON_BYTES) {
+        throw new Error(
+          `Direct cloud upload was unavailable and attached fallback files exceed the 3.5 MB request limit. Please reduce scan file sizes (under 2.5 MB combined) or retry shortly.`
+        );
+      }
+      preparedDocs.push({
+        docType: d.docType,
+        fileName: d.fileName,
+        mimeType: d.mimeType,
+        fileSize: d.fileSize,
+        dataUrl: fallbackDataUrl,
+      });
     }
 
-    const fallbackDataUrl = d.dataUrl || (d.file ? await fileToDataUrl(d.file) : '');
-    if (!fallbackDataUrl) {
-      throw new Error(`Unable to prepare document "${d.fileName}" for private upload.`);
+    const payload = {
+      category: input.category,
+      applicantName: input.applicantName.trim(),
+      mobile: input.mobile.replace(/\D/g, ''),
+      email: input.email.trim(),
+      state: input.state,
+      district: input.district,
+      city: input.city.trim(),
+      pinCode: input.pinCode.trim(),
+      preferredTerritory: input.preferredTerritory.trim(),
+      businessDetails: input.businessDetails,
+      documents: preparedDocs,
+    };
+
+    const bodyJson = JSON.stringify(payload);
+    if (bodyJson.length > MAX_INLINE_APPLICATION_JSON_BYTES + 256 * 1024) {
+      throw new Error(
+        'Combined application payload exceeds the 3.5 MB transmission limit. Please compress oversized attachments and retry.'
+      );
     }
-    preparedDocs.push({
-      docType: d.docType,
-      fileName: d.fileName,
-      mimeType: d.mimeType,
-      fileSize: d.fileSize,
-      dataUrl: fallbackDataUrl,
+
+    const res = await fetch('/api/db/applications', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: bodyJson,
     });
+
+    if (res.status === 413) {
+      throw new Error(
+        'Upload payload too large for gateway transfer (HTTP 413). Please retry or attach smaller document scans.'
+      );
+    }
+
+    return await parseApiJson<{ applicationRefId: string; applicationId: string }>(res);
+  } catch (err) {
+    await cleanupPendingUploadsClient(pendingUploaded);
+    throw err;
   }
-
-  const payload = {
-    category: input.category,
-    applicantName: input.applicantName.trim(),
-    mobile: input.mobile.replace(/\D/g, ''),
-    email: input.email.trim(),
-    state: input.state,
-    district: input.district,
-    city: input.city.trim(),
-    pinCode: input.pinCode.trim(),
-    preferredTerritory: input.preferredTerritory.trim(),
-    businessDetails: input.businessDetails,
-    documents: preparedDocs,
-  };
-
-  const res = await fetch('/api/db/applications', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-
-  return parseApiJson<{ applicationRefId: string; applicationId: string }>(res);
 }
 
 export async function lookupTrackingRecordDb(

@@ -63,6 +63,18 @@ export function resolveConfiguredContactField(
   return trimmed;
 }
 
+export function resolveWhatsAppDigits(
+  value: string | undefined,
+  fallback = '918114284140'
+): string {
+  const digits = resolveConfiguredContactField(value, fallback).replace(/\D/g, '');
+  const trimmedLeadingZero =
+    digits.length === 11 && digits.startsWith('0') ? digits.slice(1) : digits;
+  return trimmedLeadingZero.length === 10 && /^[6-9]/.test(trimmedLeadingZero)
+    ? `91${trimmedLeadingZero}`
+    : trimmedLeadingZero;
+}
+
 export function resolveConfiguredInvestmentField(
   value: string | undefined,
   fallback: string
@@ -119,7 +131,7 @@ export const DEFAULT_WEBSITE_SETTINGS: WebsiteSettings = {
     'Our four-tier Pan-India distribution architecture bridges State-level C&F Agencies and regional Super Stockists with district-level Distributors and retail Dealership counters for disciplined market coverage without territory overlap.',
   contactEmail: 'cc.rcpl@independencefmcg.co.in',
   contactPhone: '8114284140',
-  whatsappNumber: '',
+  whatsappNumber: '918114284140',
   officeAddress: '3rd Floor, Maker Chambers IV, 222, Nariman Point, Mumbai – 400021, Maharashtra, India.',
   faqs: [
     {

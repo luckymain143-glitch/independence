@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { FloatingWhatsAppButton } from './components/FloatingWhatsAppButton';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
 import { HomeView } from './components/HomeView';
@@ -165,9 +166,19 @@ export default function App() {
   ]);
 
   useEffect(() => {
-    void loadPublicData();
     let mounted = true;
     let unsubscribeAuth = () => {};
+
+    void fetchPublicBootstrap()
+      .then((data) => {
+        if (!mounted) return;
+        setSettings(data.settings);
+        setCategories(data.categories);
+        setProducts(data.products);
+        setInvestments(data.investments);
+        setTerritories(data.territories);
+      })
+      .catch(() => {});
 
     const initAuth = async () => {
       let sb = getSupabaseBrowserClient();
@@ -302,7 +313,7 @@ export default function App() {
       case '/disclaimer':
         return <LegalView docType="disclaimer" settings={settings} onNavigate={navigate} />;
       case '/track':
-        return <TrackView initialRefId={initialTrackRefId} />;
+        return <TrackView key={initialTrackRefId} initialRefId={initialTrackRefId} />;
       case '/contact':
         return <ContactView settings={settings} onNavigate={navigate} />;
       case '/admin':
@@ -356,6 +367,9 @@ export default function App() {
           </Suspense>
         </main>
         <Footer settings={settings} onNavigate={navigate} />
+        {route !== '/admin' && (
+          <FloatingWhatsAppButton whatsappNumber={settings.whatsappNumber} />
+        )}
       </div>
     </ErrorBoundary>
   );

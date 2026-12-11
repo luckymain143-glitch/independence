@@ -17,21 +17,23 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   initialCategory = 'all',
   onNavigate,
 }) => {
-  const [activeCat, setActiveCat] = useState<string>(initialCategory || 'all');
+  const validInitialCat =
+    initialCategory &&
+    (initialCategory === 'all' || categories.some((c) => c.id === initialCategory))
+      ? initialCategory
+      : 'all';
+  const [catOverride, setCatOverride] = useState<{
+    forInitial: string;
+    value: string;
+  } | null>(null);
+  const activeCat =
+    catOverride && catOverride.forInitial === validInitialCat ? catOverride.value : validInitialCat;
+  const setActiveCat = (nextCat: string) =>
+    setCatOverride({ forInitial: validInitialCat, value: nextCat });
+
   const [search, setSearch] = useState('');
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
-
-  useEffect(() => {
-    if (
-      initialCategory &&
-      (initialCategory === 'all' || categories.some((c) => c.id === initialCategory))
-    ) {
-      setActiveCat(initialCategory);
-    } else {
-      setActiveCat('all');
-    }
-  }, [initialCategory, categories]);
 
   useEffect(() => {
     if (!selectedProduct) return;

@@ -242,7 +242,7 @@ export const Footer: React.FC<FooterProps> = ({ settings, onNavigate }) => {
       </div>
 
       <div className="border-t border-slate-800">
-        <div className="max-w-[1360px] mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-400 text-center sm:text-left">
+        <div className="max-w-[1360px] mx-auto px-4 sm:px-6 pt-4 pb-20 sm:pb-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-400 text-center sm:text-left">
           <p>
             &copy; {new Date().getFullYear()} {settings.companyName} Partners. Private commercial
             facilitation entity.
