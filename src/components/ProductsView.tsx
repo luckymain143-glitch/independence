@@ -86,7 +86,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               FOOD &amp; BEVERAGE PORTFOLIO
             </p>
             <h1 className="font-display text-3xl sm:text-4xl font-bold mb-2 text-balance">
-              Independence FMCG Products Catalogue
+              Independence FMCG Products Catalogue &amp; Category Range
             </h1>
             <p className="text-sm text-slate-200 max-w-2xl leading-relaxed">
               Explore our Independence staples, edible oils, basmati rice, pulses, spices, snacks,
@@ -260,32 +260,87 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           </div>
         )}
 
-        {/* Channel Enquiry Cross-Links */}
-        <section className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <h2 className="font-display text-lg font-bold text-[#0F2447]">
-              Looking to Distribute or Stock Independence FMCG Products?
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-600">
-              SKU availability varies by state and warehouse readiness. Read our product portfolio
-              guide or apply for your territory tier.
-            </p>
+        {/* Category Breadth, Quality Norms & Channel Cross-Links */}
+        <section className="bg-white border border-slate-200 rounded-xl p-6 sm:p-7 space-y-5">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5 border-b border-slate-100 pb-5">
+            <div className="space-y-1.5">
+              <h2 className="font-display text-base font-bold text-[#0F2447]">
+                Published FMCG Categories &amp; Packaging Norms
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                Our staples range spans retail consumer packs (200 g to 5 kg) alongside bulk trade
+                sacks (10 kg to 30 kg) structured for kirana counters, supermarkets, and regional
+                distributors.
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="font-display text-sm font-bold text-[#0F2447]">
+                Regional SKU Availability
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                Regional rice varieties, mustard vs refined oils, and beverage packs roll out in
+                line with state-level demand and assigned supply hub stocks.{' '}
+                <a
+                  href="/locations"
+                  onClick={(e) => handleLink(e, '/locations')}
+                  className="font-semibold text-[#0B5ED7] hover:underline"
+                >
+                  Check Pan-India coverage
+                </a>
+                .
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="font-display text-sm font-bold text-[#0F2447]">
+                FSSAI Hygiene &amp; Batch Compliance
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                All channel partners follow dry, pest-controlled storage and FIFO batch rotation
+                before dispatch to retail shops or kirana beats.
+              </p>
+            </div>
           </div>
-          <div className="flex flex-wrap gap-3 shrink-0">
-            <a
-              href="/guides/independence-fmcg-product-portfolio-overview"
-              onClick={(e) => handleLink(e, '/guides/independence-fmcg-product-portfolio-overview')}
-              className="px-4 py-2.5 bg-white border border-slate-300 text-xs font-semibold text-[#0F2447] rounded-lg hover:bg-slate-50"
-            >
-              Read Portfolio Guide
-            </a>
-            <a
-              href="/opportunities/dealership"
-              onClick={(e) => handleLink(e, '/opportunities/dealership')}
-              className="px-4 py-2.5 bg-[#0F2447] text-white text-xs font-semibold rounded-lg hover:bg-[#173566]"
-            >
-              Apply for Partnership
-            </a>
+
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <h2 className="font-display text-lg font-bold text-[#0F2447]">
+                Looking to Stock or Distribute Independence FMCG Products?
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600">
+                Choose the commercial tier aligned with your shop, beat route, or warehousing
+                capacity.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2.5 shrink-0">
+              <a
+                href="/guides/independence-fmcg-product-portfolio-overview"
+                onClick={(e) => handleLink(e, '/guides/independence-fmcg-product-portfolio-overview')}
+                className="px-4 py-2.5 bg-white border border-slate-300 text-xs font-semibold text-[#0F2447] rounded-lg hover:bg-slate-50"
+              >
+                Read Portfolio Guide
+              </a>
+              <a
+                href="/opportunities/dealership"
+                onClick={(e) => handleLink(e, '/opportunities/dealership')}
+                className="px-4 py-2.5 bg-[#0F2447] text-white text-xs font-semibold rounded-lg hover:bg-[#173566]"
+              >
+                Apply for Dealership
+              </a>
+              <a
+                href="/opportunities/distributorship"
+                onClick={(e) => handleLink(e, '/opportunities/distributorship')}
+                className="px-4 py-2.5 bg-[#EA580C] text-white text-xs font-semibold rounded-lg hover:bg-[#C2410C]"
+              >
+                Apply for Distributorship
+              </a>
+              <a
+                href="/opportunities/cf-agency"
+                onClick={(e) => handleLink(e, '/opportunities/cf-agency')}
+                className="px-4 py-2.5 bg-white border border-slate-300 text-xs font-semibold text-[#0F2447] rounded-lg hover:bg-slate-50"
+              >
+                C&amp;F Agency Proposal
+              </a>
+            </div>
           </div>
         </section>
       </div>

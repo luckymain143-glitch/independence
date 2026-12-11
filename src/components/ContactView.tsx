@@ -92,7 +92,7 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings, onNavigate }
             CORPORATE DESK &amp; CHANNEL SUPPORT
           </p>
           <h1 className="font-display text-3xl sm:text-4xl font-bold mb-2 text-balance">
-            Contact Us &amp; Business Enquiries
+            Contact Independence FMCG Partners &amp; Business Support Desk
           </h1>
           <p className="text-sm text-slate-200 max-w-2xl leading-relaxed">
             Reach our Dealership, C&amp;F Agency, Super Stockist, and Distributor support desks
@@ -178,6 +178,36 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings, onNavigate }
                 written agreement execution.
               </p>
             </div>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-3">
+            <h2 className="font-display text-base font-bold text-[#0F2447]">
+              Quick Self-Service Links
+            </h2>
+            <ul className="space-y-2 text-xs sm:text-sm font-medium">
+              {[
+                { route: '/opportunities/dealership' as AppRoute, label: 'Apply for FMCG Dealership' },
+                { route: '/opportunities/distributorship' as AppRoute, label: 'Apply for FMCG Distributorship' },
+                { route: '/locations' as AppRoute, label: 'Check Pan-India District Coverage' },
+                { route: '/track' as AppRoute, label: 'Track Existing Application Status' },
+                { route: '/disclaimer' as AppRoute, label: 'Payment & Anti-Fraud Advisory' },
+              ].map((item) => (
+                <li key={item.route}>
+                  <a
+                    href={item.route}
+                    onClick={(e) => {
+                      if (onNavigate && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                        e.preventDefault();
+                        onNavigate(item.route);
+                      }
+                    }}
+                    className="text-[#0B5ED7] hover:text-[#EA580C] hover:underline"
+                  >
+                    {item.label} →
+                  </a>
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
 

@@ -30,7 +30,7 @@ export const LegalView: React.FC<LegalViewProps> = ({ docType, settings, onNavig
     privacy: {
       crumb: 'Privacy Policy',
       eyebrow: 'DATA PROTECTION & KYC PRIVACY',
-      title: 'Privacy Policy',
+      title: 'Privacy Policy & Applicant KYC Data Protection',
       subtitle:
         'How Independence FMCG Partners collects, validates, stores, and restricts applicant information and KYC documents.',
       icon: Lock,
@@ -38,7 +38,7 @@ export const LegalView: React.FC<LegalViewProps> = ({ docType, settings, onNavig
     terms: {
       crumb: 'Terms & Conditions',
       eyebrow: 'PORTAL GOVERNANCE & COMMERCIAL RULES',
-      title: 'Terms and Conditions',
+      title: 'Terms and Conditions for Portal Use & Partner Applications',
       subtitle:
         'Conditions governing access to this portal, online partner applications, territory screening, and written commercial agreements.',
       icon: FileCheck,
@@ -46,7 +46,7 @@ export const LegalView: React.FC<LegalViewProps> = ({ docType, settings, onNavig
     disclaimer: {
       crumb: 'Legal Disclaimer',
       eyebrow: 'BRAND, TRADEMARK & NON-AFFILIATION NOTICE',
-      title: 'Legal, Trademark & Commercial Disclaimer',
+      title: 'Brand, Trademark & Commercial Transparency Disclaimer',
       subtitle:
         'Transparent platform identity disclosure, third-party trademark clarification, and applicant anti-fraud safeguards.',
       icon: ShieldAlert,
@@ -266,6 +266,36 @@ export const LegalView: React.FC<LegalViewProps> = ({ docType, settings, onNavig
                 className="text-[#0F2447] hover:text-[#EA580C] underline-offset-2 hover:underline"
               >
                 Legal Disclaimer
+              </a>
+              <a
+                href="/process"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('/process');
+                }}
+                className="text-[#0F2447] hover:text-[#EA580C] underline-offset-2 hover:underline"
+              >
+                9-Stage Onboarding
+              </a>
+              <a
+                href="/guides"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('/guides');
+                }}
+                className="text-[#0F2447] hover:text-[#EA580C] underline-offset-2 hover:underline"
+              >
+                Partner Guides
+              </a>
+              <a
+                href="/locations"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('/locations');
+                }}
+                className="text-[#0F2447] hover:text-[#EA580C] underline-offset-2 hover:underline"
+              >
+                Pan-India Coverage
               </a>
             </div>
             <a

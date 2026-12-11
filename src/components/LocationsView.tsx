@@ -9,28 +9,81 @@ interface LocationsViewProps {
   onNavigate: (route: AppRoute, options?: NavigateOptions) => void;
 }
 
+const REGIONAL_ZONES: Array<{
+  id: string;
+  name: string;
+  states: string[];
+  codes: string[];
+}> = [
+  {
+    id: 'north',
+    name: 'North India FMCG Distribution Zone',
+    states: ['Delhi', 'Uttar Pradesh', 'Haryana', 'Punjab', 'Rajasthan', 'Uttarakhand', 'Himachal Pradesh', 'Jammu and Kashmir', 'Ladakh', 'Chandigarh'],
+    codes: ['DL', 'UP', 'HR', 'PB', 'RJ', 'UK', 'HP', 'JK', 'LA', 'CH'],
+  },
+  {
+    id: 'west',
+    name: 'West India FMCG Distribution Zone',
+    states: ['Maharashtra', 'Gujarat', 'Goa', 'Dadra and Nagar Haveli and Daman and Diu'],
+    codes: ['MH', 'GJ', 'GA', 'DN'],
+  },
+  {
+    id: 'south',
+    name: 'South India FMCG Distribution Zone',
+    states: ['Tamil Nadu', 'Karnataka', 'Telangana', 'Andhra Pradesh', 'Kerala', 'Puducherry', 'Lakshadweep', 'Andaman and Nicobar Islands'],
+    codes: ['TN', 'KA', 'TG', 'AP', 'KL', 'PY', 'LD', 'AN'],
+  },
+  {
+    id: 'east',
+    name: 'East India FMCG Distribution Zone',
+    states: ['West Bengal', 'Bihar', 'Odisha', 'Jharkhand'],
+    codes: ['WB', 'BR', 'OD', 'JH'],
+  },
+  {
+    id: 'central',
+    name: 'Central India FMCG Distribution Zone',
+    states: ['Madhya Pradesh', 'Chhattisgarh'],
+    codes: ['MP', 'CG'],
+  },
+  {
+    id: 'northeast',
+    name: 'North-East India FMCG Distribution Zone',
+    states: ['Assam', 'Sikkim', 'Meghalaya', 'Tripura', 'Arunachal Pradesh', 'Manipur', 'Mizoram', 'Nagaland'],
+    codes: ['AS', 'SK', 'ML', 'TR', 'AR', 'MN', 'MZ', 'NL'],
+  },
+];
+
 export const LocationsView: React.FC<LocationsViewProps> = ({ territories, onNavigate }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const [activeZoneId, setActiveZoneId] = useState<string>('all');
   const [selectedStateCode, setSelectedStateCode] = useState<string>('MH');
 
   const filteredStates = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return INDIA_LOCATIONS;
-    return INDIA_LOCATIONS.filter(
-      (s) =>
+    const zoneCodes =
+      activeZoneId === 'all'
+        ? null
+        : REGIONAL_ZONES.find((z) => z.id === activeZoneId)?.codes || null;
+
+    return INDIA_LOCATIONS.filter((s) => {
+      const zoneOk = !zoneCodes || zoneCodes.includes(s.code);
+      const searchOk =
+        !q ||
         s.name.toLowerCase().includes(q) ||
         s.districts.some(
           (d) =>
             d.district.toLowerCase().includes(q) ||
             d.cities.some((c) => c.city.toLowerCase().includes(q) || c.pinCode.includes(q))
-        )
-    );
-  }, [searchQuery]);
+        );
+      return zoneOk && searchOk;
+    });
+  }, [searchQuery, activeZoneId]);
 
   const activeState = useMemo(
     () =>
-      INDIA_LOCATIONS.find((s) => s.code === selectedStateCode) ||
+      filteredStates.find((s) => s.code === selectedStateCode) ||
       filteredStates[0] ||
+      INDIA_LOCATIONS.find((s) => s.code === selectedStateCode) ||
       INDIA_LOCATIONS[0],
     [selectedStateCode, filteredStates]
   );
@@ -68,7 +121,7 @@ export const LocationsView: React.FC<LocationsViewProps> = ({ territories, onNav
             28 STATES &amp; 8 UNION TERRITORIES · {totalDistricts}+ DISTRICTS MAPPED
           </p>
           <h1 className="font-display text-3xl sm:text-4xl font-bold text-balance">
-            Pan-India FMCG Business Opportunity Territory Coverage
+            Pan-India FMCG Territory Directory (28 States &amp; 8 Union Territories)
           </h1>
           <p className="text-sm sm:text-base text-slate-200 max-w-3xl leading-relaxed">
             Check mapped districts, commercial hub PIN codes, and channel tier structure across
@@ -78,6 +131,86 @@ export const LocationsView: React.FC<LocationsViewProps> = ({ territories, onNav
       </div>
 
       <div className="max-w-[1360px] mx-auto px-4 sm:px-6 py-10 space-y-10">
+        {/* 6 Regional Distribution Zones (matches ItemList structured data) */}
+        <section aria-labelledby="regional-zones-heading" className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 id="regional-zones-heading" className="font-display text-xl font-bold text-[#0F2447]">
+                Regional Distribution Zones Across India
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+                Filter states by regional logistics corridor or explore commercial requirements in our{' '}
+                <a
+                  href="/guides/fmcg-distribution-investment-infrastructure-checklist"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/guides/fmcg-distribution-investment-infrastructure-checklist');
+                  }}
+                  className="font-semibold text-[#0B5ED7] hover:underline"
+                >
+                  Distribution Infrastructure Checklist
+                </a>
+                ,{' '}
+                <a
+                  href="/process"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/process');
+                  }}
+                  className="font-semibold text-[#0B5ED7] hover:underline"
+                >
+                  9-Stage Process
+                </a>
+                , and{' '}
+                <a
+                  href="/products"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/products');
+                  }}
+                  className="font-semibold text-[#0B5ED7] hover:underline"
+                >
+                  Products Catalogue
+                </a>
+                .
+              </p>
+            </div>
+            {activeZoneId !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setActiveZoneId('all')}
+                className="px-3 py-1.5 text-xs font-semibold text-[#0F2447] bg-slate-100 hover:bg-slate-200 rounded-lg"
+              >
+                Show All 36 States &amp; UTs
+              </button>
+            )}
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {REGIONAL_ZONES.map((zone) => {
+              const selected = activeZoneId === zone.id;
+              return (
+                <button
+                  key={zone.id}
+                  type="button"
+                  onClick={() => setActiveZoneId(selected ? 'all' : zone.id)}
+                  className={`p-3.5 rounded-lg border text-left transition-colors ${
+                    selected
+                      ? 'bg-[#0F2447] text-white border-[#0F2447]'
+                      : 'bg-slate-50 border-slate-200 text-slate-800 hover:border-[#0F2447] hover:bg-white'
+                  }`}
+                >
+                  <p className={`text-sm font-bold ${selected ? 'text-white' : 'text-[#0F2447]'}`}>
+                    {zone.name}
+                  </p>
+                  <p className={`text-xs mt-1 leading-relaxed ${selected ? 'text-slate-200' : 'text-slate-600'}`}>
+                    {zone.states.join(', ')}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
         {/* Search & State Grid */}
         <section aria-labelledby="states-directory-heading" className="grid grid-cols-1 lg:grid-cols-12 gap-8">
           <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-5 space-y-4">

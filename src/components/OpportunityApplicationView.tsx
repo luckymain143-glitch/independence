@@ -569,6 +569,26 @@ export const OpportunityApplicationView: React.FC<OpportunityApplicationViewProp
                   Compare Investment Norms
                 </a>
                 <a
+                  href="/locations"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/locations');
+                  }}
+                  className="text-[#0F2447] hover:text-[#EA580C] underline-offset-2 hover:underline"
+                >
+                  Pan-India Territory Coverage
+                </a>
+                <a
+                  href="/guides/documents-required-fmcg-dealership-distributorship-india"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/guides/documents-required-fmcg-dealership-distributorship-india');
+                  }}
+                  className="text-[#0F2447] hover:text-[#EA580C] underline-offset-2 hover:underline"
+                >
+                  KYC Documents Checklist
+                </a>
+                <a
                   href="/contact"
                   onClick={(e) => {
                     e.preventDefault();

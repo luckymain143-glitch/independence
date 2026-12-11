@@ -54,21 +54,21 @@ export const STATIC_VALID_ROUTES: AppRoute[] = [
 const STATIC_ROUTE_META: Record<string, RouteSeoMeta> = {
   '/': {
     path: '/',
-    title: 'Independence FMCG Partners | Dealership, Distributorship & C&F Portal',
+    title: 'Independence FMCG Partners | FMCG Business Opportunities in India',
     description:
-      'Pan-India FMCG business opportunity portal for Independence Dealership, Distributorship, Super Stockist & C&F Agency enquiries across 28 States & 8 UTs.',
+      'Explore Pan-India FMCG business opportunities for Independence Dealership, Distributorship, Super Stockist & C&F Agency across 28 States & 8 UTs. Apply online.',
     indexable: true,
     ogType: 'website',
     breadcrumbs: [{ name: 'Home', path: '/' }],
     priority: '1.0',
     changefreq: 'weekly',
-    primaryKeyword: 'Independence FMCG dealership distributorship India',
+    primaryKeyword: 'FMCG Business Opportunities in India',
   },
   '/about': {
     path: '/about',
-    title: 'About Independence FMCG Partners | Distribution & Transparency',
+    title: 'About Independence FMCG Partners | Distribution Network India',
     description:
-      'Learn about the Independence FMCG Partners B2B portal, Pan-India food and beverage distribution structure, quality standards, and platform transparency.',
+      'Learn about Independence FMCG Partners, our 4-tier Pan-India food and staples distribution network, FSSAI quality focus, and transparent portal governance.',
     indexable: true,
     ogType: 'website',
     breadcrumbs: [
@@ -77,13 +77,13 @@ const STATIC_ROUTE_META: Record<string, RouteSeoMeta> = {
     ],
     priority: '0.8',
     changefreq: 'monthly',
-    primaryKeyword: 'About Independence FMCG Partners India',
+    primaryKeyword: 'About Independence FMCG Partners',
   },
   '/products': {
     path: '/products',
-    title: 'Independence FMCG Products Catalogue | Staples, Oils, Rice & Beverages',
+    title: 'Independence FMCG Products | Atta, Edible Oils, Rice & Pulses',
     description:
-      'Explore 9 Independence FMCG categories including whole wheat atta, edible oils, basmati rice, unpolished pulses, sugar, salt, spices, dairy, and beverages.',
+      'Browse 9 Independence FMCG product categories: chakki atta, edible oils, basmati rice, unpolished pulses, sugar, salt, spices, dairy, snacks, and beverages.',
     indexable: true,
     ogType: 'website',
     breadcrumbs: [
@@ -92,13 +92,13 @@ const STATIC_ROUTE_META: Record<string, RouteSeoMeta> = {
     ],
     priority: '0.9',
     changefreq: 'weekly',
-    primaryKeyword: 'Independence FMCG products list',
+    primaryKeyword: 'Independence FMCG Products',
   },
   '/opportunities/dealership': {
     path: '/opportunities/dealership',
-    title: 'Independence FMCG Dealership in India | Eligibility & Online Apply',
+    title: 'Independence FMCG Dealership | Eligibility & Online Application',
     description:
-      'Apply online for an Independence FMCG Dealership in India. Review retail shop eligibility, indicative norms, required KYC documents, FAQs, and onboarding steps.',
+      'Apply online for an Independence FMCG Dealership in India. Review retail shop eligibility, indicative norms, KYC documents, FAQs, and 9-stage onboarding.',
     indexable: true,
     ogType: 'website',
     breadcrumbs: [
@@ -107,13 +107,13 @@ const STATIC_ROUTE_META: Record<string, RouteSeoMeta> = {
     ],
     priority: '0.9',
     changefreq: 'weekly',
-    primaryKeyword: 'Independence FMCG Dealership India',
+    primaryKeyword: 'Independence FMCG Dealership',
   },
   '/opportunities/cf-agency': {
     path: '/opportunities/cf-agency',
-    title: 'Independence FMCG C&F Agency Opportunity India | Warehouse & Apply',
+    title: 'Independence FMCG C&F Agency | Warehouse Norms & Online Apply',
     description:
-      'Submit an Independence FMCG C&F Agency proposal in India. Check state logistics hub roles, RCC warehouse norms, GST/PAN compliance, FAQs, and online registration.',
+      'Submit an Independence FMCG C&F Agency proposal in India. Review state hub responsibilities, RCC warehouse norms, GST/PAN rules, FAQs, and registration.',
     indexable: true,
     ogType: 'website',
     breadcrumbs: [
@@ -122,13 +122,13 @@ const STATIC_ROUTE_META: Record<string, RouteSeoMeta> = {
     ],
     priority: '0.9',
     changefreq: 'weekly',
-    primaryKeyword: 'Independence FMCG C&F Agency India',
+    primaryKeyword: 'Independence FMCG C&F Agency',
   },
   '/opportunities/super-stockist': {
     path: '/opportunities/super-stockist',
-    title: 'Independence FMCG Super Stockist Opportunity | Multi-District Supply',
+    title: 'Independence FMCG Super Stockist | Multi-District Wholesale',
     description:
-      'Apply as an Independence FMCG Super Stockist in India. Inspect multi-district supply responsibilities, godown requirements, fleet norms, FAQs, and registration.',
+      'Apply as an Independence FMCG Super Stockist in India. Check multi-district supply scope, godown and fleet requirements, KYC checklist, FAQs, and onboarding.',
     indexable: true,
     ogType: 'website',
     breadcrumbs: [
@@ -141,9 +141,9 @@ const STATIC_ROUTE_META: Record<string, RouteSeoMeta> = {
   },
   '/opportunities/distributorship': {
     path: '/opportunities/distributorship',
-    title: 'Independence FMCG Distributorship in India | District Beat & Apply',
+    title: 'Independence FMCG Distributorship | Requirements & Apply Online',
     description:
-      'Explore Independence FMCG Distributorship opportunities across Indian districts. Check kirana beat coverage, godown norms, KYC documents, FAQs, and apply online.',
+      'Apply for an Independence FMCG Distributorship across Indian districts. Check kirana beat coverage, godown norms, KYC documents, FAQs, and application steps.',
     indexable: true,
     ogType: 'website',
     breadcrumbs: [
@@ -152,13 +152,13 @@ const STATIC_ROUTE_META: Record<string, RouteSeoMeta> = {
     ],
     priority: '0.9',
     changefreq: 'weekly',
-    primaryKeyword: 'Independence FMCG Distributorship India',
+    primaryKeyword: 'Independence FMCG Distributorship',
   },
   '/investment': {
     path: '/investment',
-    title: 'FMCG Investment & Commercial Norms | Dealership to C&F Matrix',
+    title: 'FMCG Distribution Investment & Space Norms | 4-Tier Matrix',
     description:
-      'Compare indicative working capital, warehouse space, transport readiness, and KYC documentation across Dealership, Distributorship, Super Stockist & C&F models.',
+      'Compare indicative working capital scope, godown area, delivery fleet, and KYC documentation across Dealership, Distributorship, Super Stockist & C&F tiers.',
     indexable: true,
     ogType: 'website',
     breadcrumbs: [
@@ -167,13 +167,13 @@ const STATIC_ROUTE_META: Record<string, RouteSeoMeta> = {
     ],
     priority: '0.8',
     changefreq: 'monthly',
-    primaryKeyword: 'Independence FMCG investment requirements',
+    primaryKeyword: 'FMCG Distribution Investment Norms',
   },
   '/process': {
     path: '/process',
-    title: '9-Stage Partner Onboarding Process | Independence FMCG Partners',
+    title: 'FMCG Dealership Application & 9-Stage Onboarding Process',
     description:
-      'Understand the transparent 9-stage partner verification workflow—from online application and KYC checks to territory review and formal onboarding.',
+      'Follow our transparent 9-stage FMCG Dealership and partner application process—from online submission and KYC review to territory check and formal approval.',
     indexable: true,
     ogType: 'website',
     breadcrumbs: [
@@ -182,13 +182,13 @@ const STATIC_ROUTE_META: Record<string, RouteSeoMeta> = {
     ],
     priority: '0.8',
     changefreq: 'monthly',
-    primaryKeyword: 'FMCG partner onboarding process India',
+    primaryKeyword: 'FMCG Dealership Application Process',
   },
   '/locations': {
     path: '/locations',
-    title: 'Pan-India FMCG Coverage (28 States & 8 UTs) | Territory Explorer',
+    title: 'Pan-India FMCG Coverage (28 States & 8 UTs) | District Explorer',
     description:
-      'Explore Pan-India district and PIN code coverage across all 28 States and 8 Union Territories for FMCG Dealership, Distributorship, Super Stockist & C&F roles.',
+      'Explore mapped districts and PIN codes across all 28 Indian States and 8 UTs for FMCG Dealership, Distributorship, Super Stockist, and C&F enquiries.',
     indexable: true,
     ogType: 'website',
     breadcrumbs: [
@@ -197,13 +197,13 @@ const STATIC_ROUTE_META: Record<string, RouteSeoMeta> = {
     ],
     priority: '0.8',
     changefreq: 'monthly',
-    primaryKeyword: 'Pan India FMCG dealership distributorship locations',
+    primaryKeyword: 'Pan-India FMCG Distribution Locations',
   },
   '/guides': {
     path: '/guides',
-    title: 'FMCG Partner Guides & Resources | Dealership, Distributorship & C&F',
+    title: 'FMCG Partner Guides | Dealership, Franchise & Distributorship',
     description:
-      'In-depth educational guides on applying for FMCG Dealership, Distributorship, Super Stockist, and C&F Agency roles, KYC checklists, and capital planning in India.',
+      'Read 8 educational guides on Independence FMCG Dealership, Distributorship, Franchise comparison, C&F warehousing, product categories, and KYC checklists.',
     indexable: true,
     ogType: 'website',
     breadcrumbs: [
@@ -212,13 +212,13 @@ const STATIC_ROUTE_META: Record<string, RouteSeoMeta> = {
     ],
     priority: '0.8',
     changefreq: 'weekly',
-    primaryKeyword: 'FMCG dealership distributorship guides India',
+    primaryKeyword: 'FMCG Partner Guides India',
   },
   '/contact': {
     path: '/contact',
-    title: 'Contact & Business Enquiries | Independence FMCG Partners Desk',
+    title: 'Contact Independence FMCG Partners | Dealership & Support Desk',
     description:
-      'Contact the Independence FMCG Partners support desk for Dealership, Distributorship, Super Stockist, C&F Agency, and general Pan-India business enquiries.',
+      'Contact the Independence FMCG Partners support desk for Dealership, Distributorship, Super Stockist, C&F Agency, and Pan-India business enquiries.',
     indexable: true,
     ogType: 'website',
     breadcrumbs: [
@@ -227,13 +227,13 @@ const STATIC_ROUTE_META: Record<string, RouteSeoMeta> = {
     ],
     priority: '0.8',
     changefreq: 'monthly',
-    primaryKeyword: 'Independence FMCG contact business enquiry',
+    primaryKeyword: 'Independence FMCG Contact Desk',
   },
   '/privacy-policy': {
     path: '/privacy-policy',
-    title: 'Privacy Policy & Data Protection | Independence FMCG Partners',
+    title: 'Privacy Policy & KYC Data Protection | Independence FMCG Partners',
     description:
-      'Read how Independence FMCG Partners collects, protects, and restricts KYC documents, contact details, and partner application records.',
+      'Read how Independence FMCG Partners collects, secures, and restricts applicant KYC documents, contact records, and tracking data under Indian norms.',
     indexable: true,
     ogType: 'website',
     breadcrumbs: [
@@ -242,13 +242,13 @@ const STATIC_ROUTE_META: Record<string, RouteSeoMeta> = {
     ],
     priority: '0.4',
     changefreq: 'yearly',
-    primaryKeyword: 'Independence FMCG Partners privacy policy',
+    primaryKeyword: 'Independence FMCG Partners Privacy Policy',
   },
   '/terms-and-conditions': {
     path: '/terms-and-conditions',
-    title: 'Terms and Conditions | Independence FMCG Partners Portal',
+    title: 'Terms & Conditions | Independence FMCG Partners Portal',
     description:
-      'Review the terms of use, eligibility disclosures, commercial agreement requirements, and application governance for Independence FMCG Partners.',
+      'Review portal terms of use, non-guarantee disclosures, written commercial agreement rules, and applicant governance on Independence FMCG Partners.',
     indexable: true,
     ogType: 'website',
     breadcrumbs: [
@@ -257,13 +257,13 @@ const STATIC_ROUTE_META: Record<string, RouteSeoMeta> = {
     ],
     priority: '0.4',
     changefreq: 'yearly',
-    primaryKeyword: 'Independence FMCG Partners terms and conditions',
+    primaryKeyword: 'Independence FMCG Partners Terms',
   },
   '/disclaimer': {
     path: '/disclaimer',
-    title: 'Brand, Trademark & Commercial Disclaimer | Independence FMCG Partners',
+    title: 'Brand, Trademark & Legal Disclaimer | Independence FMCG Partners',
     description:
-      'Important legal, trademark, non-affiliation, and anti-fraud payment transparency disclosures for users of the Independence FMCG Partners portal.',
+      'Important platform non-affiliation notice, trademark clarification, non-guarantee terms, and anti-fraud payment advisory for Independence FMCG Partners.',
     indexable: true,
     ogType: 'website',
     breadcrumbs: [
@@ -272,7 +272,7 @@ const STATIC_ROUTE_META: Record<string, RouteSeoMeta> = {
     ],
     priority: '0.5',
     changefreq: 'yearly',
-    primaryKeyword: 'Independence FMCG Partners disclaimer',
+    primaryKeyword: 'Independence FMCG Partners Disclaimer',
   },
   '/track': {
     path: '/track',
@@ -493,6 +493,27 @@ export function buildStructuredDataJsonLd(
     });
   }
 
+  if (route === '/locations') {
+    const regionalZones = [
+      'North India FMCG Distribution Zone',
+      'West India FMCG Distribution Zone',
+      'South India FMCG Distribution Zone',
+      'East India FMCG Distribution Zone',
+      'Central India FMCG Distribution Zone',
+      'North-East India FMCG Distribution Zone',
+    ];
+    graph.push({
+      '@type': 'ItemList',
+      name: 'Pan-India FMCG Regional Supply Zones',
+      numberOfItems: regionalZones.length,
+      itemListElement: regionalZones.map((zone, idx) => ({
+        '@type': 'ListItem',
+        position: idx + 1,
+        name: zone,
+      })),
+    });
+  }
+
   const opportunityCategoryMap: Record<string, OpportunityCategory> = {
     '/opportunities/dealership': 'dealership',
     '/opportunities/cf-agency': 'cf_agency',
@@ -584,11 +605,43 @@ function buildStaticBodySnapshot(route: ResolvedRoute): string {
   const legalFooter = `<footer><p>Independence FMCG Partners (independencefmcgpartners.in) is an independent B2B FMCG partnership facilitation and onboarding information portal across 28 States and 8 Union Territories of India.</p><nav aria-label="Legal"><a href="/privacy-policy">Privacy Policy</a> · <a href="/terms-and-conditions">Terms &amp; Conditions</a> · <a href="/disclaimer">Legal Disclaimer</a></nav></footer>`;
 
   if (route === '/') {
-    return `<header>${navLinks}</header><main><h1>Independence FMCG Partners – Pan-India Dealership, Distributorship &amp; C&amp;F Portal</h1><p>${escapeHtml(DEFAULT_WEBSITE_SETTINGS.heroSubheading)}</p><h2>Our Business Opportunities</h2><ul><li><a href="/opportunities/dealership">FMCG Dealership</a></li><li><a href="/opportunities/cf-agency">C&amp;F Agency (Carrying &amp; Forwarding)</a></li><li><a href="/opportunities/super-stockist">Super Stockist</a></li><li><a href="/opportunities/distributorship">FMCG Distributorship</a></li></ul><h2>Product Categories</h2><ul>${DEFAULT_PRODUCT_CATEGORIES.map((c) => `<li>${escapeHtml(c.name)} — ${escapeHtml(c.description || '')}</li>`).join('')}</ul><h2>Frequently Asked Questions</h2><dl>${(DEFAULT_WEBSITE_SETTINGS.faqs || []).map((f) => `<dt>${escapeHtml(f.question)}</dt><dd>${escapeHtml(f.answer)}</dd>`).join('')}</dl></main>${legalFooter}`;
+    return `<header>${navLinks}</header><main><h1>Independence FMCG Partners — Pan-India FMCG Business Opportunities</h1><p>${escapeHtml(DEFAULT_WEBSITE_SETTINGS.heroSubheading || '')}</p><h2>Our Business Opportunities</h2><ul><li><a href="/opportunities/dealership">Independence FMCG Dealership — Retail &amp; Trade Shop Channel</a></li><li><a href="/opportunities/distributorship">Independence FMCG Distributorship — District Kirana Beat Supply</a></li><li><a href="/opportunities/super-stockist">Independence FMCG Super Stockist — Multi-District Wholesale Hub</a></li><li><a href="/opportunities/cf-agency">Independence FMCG C&amp;F Agency — State &amp; Zonal Logistics</a></li></ul><h2>Published Product Categories</h2><ul>${DEFAULT_PRODUCT_CATEGORIES.map((c) => `<li>${escapeHtml(c.name)} — ${escapeHtml(c.description || '')}</li>`).join('')}</ul><h2>Frequently Asked Questions</h2><dl>${(DEFAULT_WEBSITE_SETTINGS.faqs || []).map((f) => `<dt>${escapeHtml(f.question)}</dt><dd>${escapeHtml(f.answer)}</dd>`).join('')}</dl></main>${legalFooter}`;
+  }
+
+  if (route === '/about') {
+    return `<header>${navLinks}</header><main><h1>About Independence FMCG Partners &amp; Our Distribution Network</h1><p>${escapeHtml(DEFAULT_WEBSITE_SETTINGS.aboutIntro || '')}</p><h2>Our Vision &amp; Mission</h2><p>${escapeHtml(DEFAULT_WEBSITE_SETTINGS.vision || '')}</p><p>${escapeHtml(DEFAULT_WEBSITE_SETTINGS.mission || '')}</p><h2>Platform Governance &amp; Transparency</h2><p>${escapeHtml(DEFAULT_WEBSITE_SETTINGS.distributionStrategy || '')}</p><ul><li><a href="/products">Explore All 9 FMCG Product Categories</a></li><li><a href="/investment">Compare Investment &amp; Infrastructure Norms</a></li><li><a href="/process">View 9-Stage Onboarding Process</a></li><li><a href="/disclaimer">Read Brand &amp; Legal Disclaimer</a></li></ul></main>${legalFooter}`;
   }
 
   if (route === '/products') {
-    return `<header>${navLinks}</header><main><h1>Independence FMCG Product Portfolio &amp; Categories</h1><p>${escapeHtml(meta.description)}</p><h2>Published Product Categories</h2><ul>${DEFAULT_PRODUCT_CATEGORIES.map((c) => `<li><strong>${escapeHtml(c.name)}</strong>: ${escapeHtml(c.description || '')}</li>`).join('')}</ul><h2>Featured FMCG Products</h2><ul>${DEFAULT_SAMPLE_PRODUCTS.map((p) => `<li><strong>${escapeHtml(p.name)}</strong> (${escapeHtml(p.categoryName)}) — ${escapeHtml(p.description)}</li>`).join('')}</ul></main>${legalFooter}`;
+    return `<header>${navLinks}</header><main><h1>Independence FMCG Products Catalogue &amp; Category Range</h1><p>${escapeHtml(meta.description)}</p><h2>Published Product Categories</h2><ul>${DEFAULT_PRODUCT_CATEGORIES.map((c) => `<li><strong>${escapeHtml(c.name)}</strong>: ${escapeHtml(c.description || '')}</li>`).join('')}</ul><h2>Featured FMCG Products</h2><ul>${DEFAULT_SAMPLE_PRODUCTS.map((p) => `<li><strong>${escapeHtml(p.name)}</strong> (${escapeHtml(p.categoryName)}) — ${escapeHtml(p.description)}</li>`).join('')}</ul><p>Interested in stocking these staples? <a href="/opportunities/dealership">Apply for Dealership</a> or <a href="/guides/independence-fmcg-product-portfolio-overview">Read Product Portfolio Guide</a>.</p></main>${legalFooter}`;
+  }
+
+  if (route === '/investment') {
+    return `<header>${navLinks}</header><main><h1>FMCG Distribution Business — Indicative Investment &amp; Infrastructure Norms</h1><p>${escapeHtml(meta.description)}</p><h2>Channel Tier Storage &amp; Logistics Overview</h2><ul><li><strong>FMCG Dealership</strong>: Commercial shop + 200–500 sq. ft. indicative storage. <a href="/opportunities/dealership">Apply for Dealership</a></li><li><strong>FMCG Distributorship</strong>: 500–1,500 sq. ft. indicative godown + delivery fleet. <a href="/opportunities/distributorship">Apply for Distributorship</a></li><li><strong>Super Stockist</strong>: 1,500–4,000+ sq. ft. indicative godown + inter-district goods transport. <a href="/opportunities/super-stockist">Apply as Super Stockist</a></li><li><strong>C&amp;F Agency</strong>: 3,000–10,000+ sq. ft. indicative RCC warehouse + ERP billing. <a href="/opportunities/cf-agency">Propose C&amp;F Agency</a></li></ul><h2>Capital &amp; Compliance Planning Resources</h2><ul><li><a href="/guides/fmcg-distribution-investment-infrastructure-checklist">FMCG Distribution Investment Checklist</a></li><li><a href="/guides/independence-fmcg-franchise-vs-dealership-vs-distributorship">Franchise vs Dealership vs Distributorship Guide</a></li><li><a href="/process">9-Stage Onboarding Verification Process</a></li></ul></main>${legalFooter}`;
+  }
+
+  if (route === '/process') {
+    return `<header>${navLinks}</header><main><h1>FMCG Dealership Application &amp; 9-Stage Partner Onboarding Process</h1><p>${escapeHtml(meta.description)}</p><h2>Standard 9 Verification Stages</h2><ol><li>Application Submitted — Reference ID issued</li><li>Initial Screening — Category and completeness check</li><li>Under Verification — Identity, PAN, GST &amp; entity review</li><li>Documents Pending — Clarification notice if files are missing</li><li>Business Evaluation — Retail beat, fleet &amp; commercial assessment</li><li>Territory Availability Check — PIN &amp; district non-overlap review</li><li>Management Review — Senior compliance &amp; terms sign-off</li><li>Approved — Written agreement &amp; onboarding initiation</li><li>Rejected — Recorded evaluation outcome</li></ol><p>Prepare KYC cleanly using our <a href="/guides/documents-required-fmcg-dealership-distributorship-india">KYC Documents Checklist</a> or <a href="/opportunities/dealership">start a Dealership application</a>.</p></main>${legalFooter}`;
+  }
+
+  if (route === '/locations') {
+    return `<header>${navLinks}</header><main><h1>Pan-India FMCG Territory Directory (28 States &amp; 8 Union Territories)</h1><p>${escapeHtml(meta.description)}</p><h2>Regional Distribution Zones Across India</h2><ul><li><strong>North India FMCG Distribution Zone</strong>: Delhi NCR, Uttar Pradesh, Haryana, Punjab, Rajasthan, Uttarakhand, Himachal Pradesh, J&amp;K, Ladakh</li><li><strong>West India FMCG Distribution Zone</strong>: Maharashtra, Gujarat, Goa, Dadra &amp; Nagar Haveli and Daman &amp; Diu</li><li><strong>South India FMCG Distribution Zone</strong>: Tamil Nadu, Karnataka, Telangana, Andhra Pradesh, Kerala, Puducherry, Lakshadweep, Andaman &amp; Nicobar</li><li><strong>East India FMCG Distribution Zone</strong>: West Bengal, Bihar, Odisha, Jharkhand</li><li><strong>Central India FMCG Distribution Zone</strong>: Madhya Pradesh, Chhattisgarh</li><li><strong>North-East India FMCG Distribution Zone</strong>: Assam, Sikkim, Meghalaya, Tripura, Arunachal Pradesh, Manipur, Mizoram, Nagaland</li></ul><p>Check mapped districts online before submitting an <a href="/opportunities/dealership">FMCG Dealership</a>, <a href="/opportunities/distributorship">FMCG Distributorship</a>, <a href="/opportunities/super-stockist">Super Stockist</a>, or <a href="/opportunities/cf-agency">C&amp;F Agency</a> application. Also review our <a href="/process">9-Stage Onboarding Process</a> and <a href="/products">FMCG Product Catalogue</a>.</p></main>${legalFooter}`;
+  }
+
+  if (route === '/contact') {
+    return `<header>${navLinks}</header><main><h1>Contact Independence FMCG Partners &amp; Business Support Desk</h1><p>${escapeHtml(meta.description)}</p><h2>Corporate Support Desk Channels</h2><ul><li>Email: ${escapeHtml(DEFAULT_WEBSITE_SETTINGS.contactEmail || '')}</li><li>Helpline: ${escapeHtml(DEFAULT_WEBSITE_SETTINGS.contactPhone || '')}</li><li>Office: ${escapeHtml(DEFAULT_WEBSITE_SETTINGS.officeAddress || '')}</li></ul><h2>Quick Self-Service Links</h2><ul><li><a href="/opportunities/dealership">Apply for FMCG Dealership</a></li><li><a href="/opportunities/distributorship">Apply for FMCG Distributorship</a></li><li><a href="/locations">Check Pan-India District Coverage</a></li><li><a href="/track">Track Existing Application Status</a></li><li><a href="/disclaimer">Payment &amp; Anti-Fraud Advisory</a></li></ul></main>${legalFooter}`;
+  }
+
+  if (route === '/privacy-policy') {
+    return `<header>${navLinks}</header><main><h1>Privacy Policy &amp; Applicant KYC Data Protection</h1><p>${escapeHtml(meta.description)}</p><h2>KYC Collection, Access Control &amp; Data Security</h2><p>Submitted applicant contact details, PAN, GSTIN, and property records are used strictly for channel partner eligibility screening and are never sold or shared with third-party marketing lists.</p><ul><li><a href="/terms-and-conditions">Terms &amp; Conditions</a></li><li><a href="/disclaimer">Brand &amp; Legal Disclaimer</a></li><li><a href="/process">9-Stage Onboarding Workflow</a></li><li><a href="/contact">Contact Support Desk</a></li></ul></main>${legalFooter}`;
+  }
+
+  if (route === '/terms-and-conditions') {
+    return `<header>${navLinks}</header><main><h1>Terms and Conditions for Portal Use &amp; Partner Applications</h1><p>${escapeHtml(meta.description)}</p><h2>Evaluation Governance &amp; Written Commercial Agreements</h2><p>Online application submission generates a tracking Reference ID and initiates screening only; no allotment, territory exclusivity, or commercial margin is binding until executed in a formal written agreement.</p><ul><li><a href="/privacy-policy">Privacy Policy</a></li><li><a href="/disclaimer">Brand &amp; Legal Disclaimer</a></li><li><a href="/process">9-Stage Onboarding Workflow</a></li><li><a href="/guides">Partner Eligibility Guides</a></li></ul></main>${legalFooter}`;
+  }
+
+  if (route === '/disclaimer') {
+    return `<header>${navLinks}</header><main><h1>Brand, Trademark &amp; Commercial Transparency Disclaimer</h1><p>${escapeHtml(meta.description)}</p><h2>Independent Platform Identity &amp; Anti-Fraud Notice</h2><p>Independence FMCG Partners (independencefmcgpartners.in) is an independent private B2B application facilitation platform. Unless explicitly authorized in writing, it is not an official website of Reliance Industries Limited or Reliance Consumer Products Limited. Never transfer registration fees or deposits to unverified personal accounts.</p><ul><li><a href="/privacy-policy">Privacy Policy</a></li><li><a href="/terms-and-conditions">Terms &amp; Conditions</a></li><li><a href="/locations">Pan-India Territory Coverage</a></li><li><a href="/contact">Contact Support Desk</a></li></ul></main>${legalFooter}`;
   }
 
   const oppMap: Record<string, OpportunityCategory> = {
@@ -600,16 +653,16 @@ function buildStaticBodySnapshot(route: ResolvedRoute): string {
   const oppCat = oppMap[route];
   if (oppCat) {
     const content = OPPORTUNITY_SEO_CONTENT[oppCat];
-    return `<header>${navLinks}</header><main><h1>${escapeHtml(content.h1)}</h1><p>${escapeHtml(content.heroIntro)}</p><h2>${escapeHtml(content.businessModelHeading)}</h2>${content.businessModelParagraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join('')}<h2>${escapeHtml(content.rolesHeading)}</h2><ul>${content.rolesAndResponsibilities.map((r) => `<li>${escapeHtml(r)}</li>`).join('')}</ul><h2>Frequently Asked Questions</h2><dl>${content.faqs.map((f) => `<dt>${escapeHtml(f.question)}</dt><dd>${escapeHtml(f.answer)}</dd>`).join('')}</dl></main>${legalFooter}`;
+    return `<header>${navLinks}</header><main><h1>${escapeHtml(content.h1)}</h1><p>${escapeHtml(content.heroIntro)}</p><h2>${escapeHtml(content.businessModelHeading)}</h2>${content.businessModelParagraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join('')}<h2>${escapeHtml(content.rolesHeading)}</h2><ul>${content.rolesAndResponsibilities.map((r) => `<li>${escapeHtml(r)}</li>`).join('')}</ul><h2>Frequently Asked Questions</h2><dl>${content.faqs.map((f) => `<dt>${escapeHtml(f.question)}</dt><dd>${escapeHtml(f.answer)}</dd>`).join('')}</dl><h2>Related Resources</h2><ul><li><a href="/investment">Compare 4-Tier Investment &amp; Godown Norms</a></li><li><a href="/process">View 9-Stage Onboarding Process</a></li><li><a href="/locations">Check Pan-India District Coverage</a></li><li><a href="/guides/documents-required-fmcg-dealership-distributorship-india">KYC Documents Checklist</a></li></ul></main>${legalFooter}`;
   }
 
   const guide: GuideArticle | undefined = getGuideByRoute(route);
   if (guide) {
-    return `<header>${navLinks}</header><main><article><h1>${escapeHtml(guide.title)}</h1><p>${escapeHtml(guide.intro)}</p>${guide.sections.map((s) => `<section><h2>${escapeHtml(s.heading)}</h2>${s.paragraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join('')}${s.bullets ? `<ul>${s.bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join('')}</ul>` : ''}</section>`).join('')}<h2>Frequently Asked Questions</h2><dl>${guide.faqs.map((f) => `<dt>${escapeHtml(f.question)}</dt><dd>${escapeHtml(f.answer)}</dd>`).join('')}</dl></article></main>${legalFooter}`;
+    return `<header>${navLinks}</header><main><article><h1>${escapeHtml(guide.title)}</h1><p>${escapeHtml(guide.intro)}</p>${guide.sections.map((s) => `<section><h2>${escapeHtml(s.heading)}</h2>${s.paragraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join('')}${s.bullets ? `<ul>${s.bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join('')}</ul>` : ''}</section>`).join('')}<h2>Frequently Asked Questions</h2><dl>${guide.faqs.map((f) => `<dt>${escapeHtml(f.question)}</dt><dd>${escapeHtml(f.answer)}</dd>`).join('')}</dl><p><a href="${guide.ctaRoute}">${escapeHtml(guide.ctaLabel)}</a> · <a href="/guides">All 8 Partner Guides</a> · <a href="/locations">Pan-India Territory Directory</a></p></article></main>${legalFooter}`;
   }
 
   if (route === '/guides') {
-    return `<header>${navLinks}</header><main><h1>FMCG Partner Guides &amp; Educational Resources</h1><p>${escapeHtml(meta.description)}</p><ul>${GUIDE_ARTICLES.map((g) => `<li><a href="${g.route}">${escapeHtml(g.title)}</a> — ${escapeHtml(g.excerpt)}</li>`).join('')}</ul></main>${legalFooter}`;
+    return `<header>${navLinks}</header><main><h1>FMCG Partner Guides — Dealership, Distributorship &amp; Logistics Resources</h1><p>${escapeHtml(meta.description)}</p><ul>${GUIDE_ARTICLES.map((g) => `<li><a href="${g.route}">${escapeHtml(g.title)}</a> — ${escapeHtml(g.excerpt)}</li>`).join('')}</ul><p>Ready to move forward? <a href="/opportunities/dealership">Apply for FMCG Dealership</a>, <a href="/investment">Compare Investment Norms</a>, or <a href="/locations">Browse State &amp; District Coverage</a>.</p></main>${legalFooter}`;
   }
 
   return `<header>${navLinks}</header><main><h1>${escapeHtml(meta.title)}</h1><p>${escapeHtml(meta.description)}</p></main>${legalFooter}`;

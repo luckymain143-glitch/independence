@@ -36,7 +36,7 @@ export const AboutView: React.FC<AboutViewProps> = ({ settings, categories, onNa
             CORPORATE PROFILE &amp; PLATFORM GOVERNANCE
           </p>
           <h1 className="font-display text-3xl sm:text-4xl font-bold mb-3 text-balance">
-            About {settings.companyName} Partners
+            About {settings.companyName === 'INDEPENDENCE FMCG' ? 'Independence FMCG' : settings.companyName} Partners &amp; Our Distribution Network
           </h1>
           <p className="text-sm sm:text-base text-slate-200 max-w-2xl leading-relaxed">
             {settings.tagline} — Structured Food &amp; Beverage distribution facilitation connecting
@@ -84,11 +84,25 @@ export const AboutView: React.FC<AboutViewProps> = ({ settings, categories, onNa
                 <ArrowRight className="w-4 h-4" />
               </a>
               <a
-                href="/process"
-                onClick={(e) => handleLink(e, '/process')}
-                className="inline-flex items-center gap-2 px-5 py-2.5 bg-white border border-slate-300 text-[#0F2447] text-xs sm:text-sm font-semibold rounded-lg hover:bg-slate-50 transition-colors"
+                href="/investment"
+                onClick={(e) => handleLink(e, '/investment')}
+                className="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-slate-300 text-[#0F2447] text-xs sm:text-sm font-semibold rounded-lg hover:bg-slate-50 transition-colors"
               >
-                <span>Onboarding Process</span>
+                <span>Investment &amp; Space Norms</span>
+              </a>
+              <a
+                href="/locations"
+                onClick={(e) => handleLink(e, '/locations')}
+                className="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-slate-300 text-[#0F2447] text-xs sm:text-sm font-semibold rounded-lg hover:bg-slate-50 transition-colors"
+              >
+                <span>Pan-India District Coverage</span>
+              </a>
+              <a
+                href="/guides"
+                onClick={(e) => handleLink(e, '/guides')}
+                className="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-slate-300 text-[#0F2447] text-xs sm:text-sm font-semibold rounded-lg hover:bg-slate-50 transition-colors"
+              >
+                <span>Partner Guides</span>
               </a>
             </div>
           </div>

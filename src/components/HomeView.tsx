@@ -113,24 +113,38 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
           {/* Center Hero Statement & Action CTAs */}
           <div className="lg:col-span-6 text-center space-y-4">
-            <h1 className="font-display text-3xl sm:text-5xl font-extrabold tracking-tight text-[#0F2D6B] text-balance">
+            <h1 className="font-display text-3xl sm:text-4xl lg:text-[42px] font-extrabold tracking-tight text-[#0F2D6B] text-balance leading-tight">
               {settings.heroHeading === 'INDEPENDENCE FMCG' || !settings.heroHeading
-                ? 'Independence FMCG Partners'
+                ? 'Independence FMCG Partners — Pan-India FMCG Business Opportunities'
                 : settings.heroHeading}
             </h1>
 
             <div className="space-y-1">
-              <p className="font-display text-xl sm:text-3xl font-extrabold italic text-[#F97316] tracking-tight">
-                Kan Kan Mein Swaad!
-              </p>
-              <p className="font-display text-xl sm:text-3xl font-extrabold italic text-[#15803D] tracking-tight">
-                Kan Kan Mein Bharat!
+              <p className="font-display text-xl sm:text-2xl font-extrabold italic text-[#F97316] tracking-tight">
+                Kan Kan Mein Swaad! · Kan Kan Mein Bharat!
               </p>
               <div className="mx-auto w-52 h-1 rounded-full bg-gradient-to-r from-[#F97316] via-[#F59E0B] to-[#15803D]" />
             </div>
 
             <p className="text-sm sm:text-base text-slate-600 max-w-xl mx-auto leading-relaxed">
-              {settings.heroSubheading}
+              Explore structured{' '}
+              <a
+                href="/opportunities/dealership"
+                onClick={(e) => handleLinkClick(e, '/opportunities/dealership')}
+                className="font-semibold text-[#0F2D6B] underline decoration-slate-300 hover:text-[#EA580C]"
+              >
+                Independence FMCG Dealership
+              </a>
+              ,{' '}
+              <a
+                href="/opportunities/distributorship"
+                onClick={(e) => handleLinkClick(e, '/opportunities/distributorship')}
+                className="font-semibold text-[#0F2D6B] underline decoration-slate-300 hover:text-[#EA580C]"
+              >
+                Distributorship
+              </a>
+              , Super Stockist, and C&amp;F Agency opportunities across India’s daily household
+              staples, edible oils, pulses, and beverage markets.
             </p>
 
             <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
@@ -139,8 +153,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 onClick={(e) => handleLinkClick(e, '/opportunities/dealership')}
                 className="inline-flex items-center gap-2 px-6 py-3 bg-[#DC2626] hover:bg-[#B91C1C] text-white text-sm font-bold rounded-lg shadow-sm transition-colors whitespace-nowrap"
               >
-                <span>Apply for Partnership</span>
+                <span>Apply for Dealership</span>
                 <ArrowRight className="w-4 h-4" />
+              </a>
+              <a
+                href="/investment"
+                onClick={(e) => handleLinkClick(e, '/investment')}
+                className="inline-flex items-center gap-2 px-5 py-3 bg-white border border-slate-300 hover:border-[#0F2D6B] text-[#0F2D6B] text-sm font-semibold rounded-lg transition-colors whitespace-nowrap"
+              >
+                <span>Compare Tier Norms</span>
               </a>
               <a
                 href="/track"

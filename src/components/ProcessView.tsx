@@ -49,7 +49,7 @@ export const ProcessView: React.FC<ProcessViewProps> = ({ onNavigate }) => {
             TRANSPARENT ONBOARDING WORKFLOW
           </p>
           <h1 className="font-display text-3xl sm:text-4xl font-bold mb-3 text-balance">
-            9-Stage Partner Application Process
+            FMCG Dealership Application &amp; 9-Stage Partner Onboarding Process
           </h1>
           <p className="text-sm text-slate-200 max-w-2xl leading-relaxed">
             Every Dealership, C&amp;F Agency, Super Stockist, and Distributorship application follows
@@ -77,6 +77,49 @@ export const ProcessView: React.FC<ProcessViewProps> = ({ onNavigate }) => {
             </li>
           ))}
         </ol>
+
+        <section className="bg-white border border-slate-200 rounded-xl p-6 sm:p-7 space-y-4">
+          <h2 className="font-display text-lg font-bold text-[#0F2447]">
+            Checklist to Avoid Delays During Verification
+          </h2>
+          <p className="text-sm text-slate-600 leading-relaxed">
+            Most applications placed in <strong>Documents Pending</strong> can move smoothly when
+            PAN, address proof, GST details, and shop or godown lease/ownership papers are clear
+            and match your application form. Before starting, review our{' '}
+            <a
+              href="/guides/independence-fmcg-dealership-apply-online-india"
+              onClick={(e) => handleLink(e, '/guides/independence-fmcg-dealership-apply-online-india')}
+              className="font-semibold text-[#0B5ED7] hover:underline"
+            >
+              step-by-step online application guide
+            </a>
+            , compare{' '}
+            <a
+              href="/investment"
+              onClick={(e) => handleLink(e, '/investment')}
+              className="font-semibold text-[#0B5ED7] hover:underline"
+            >
+              4-tier storage and capital norms
+            </a>
+            , and confirm your mapped district in{' '}
+            <a
+              href="/locations"
+              onClick={(e) => handleLink(e, '/locations')}
+              className="font-semibold text-[#0B5ED7] hover:underline"
+            >
+              Pan-India territory coverage
+            </a>
+            . Need clarification? Reach our{' '}
+            <a
+              href="/contact"
+              onClick={(e) => handleLink(e, '/contact')}
+              className="font-semibold text-[#0B5ED7] hover:underline"
+            >
+              business support desk
+            </a>
+            .
+          </p>
+        </section>
 
         <div className="p-6 sm:p-7 bg-white border border-slate-200 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div>

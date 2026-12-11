@@ -145,17 +145,29 @@ export const GuidesView: React.FC<GuidesViewProps> = ({ route, onNavigate }) => 
               <h2 id="related-guides-heading" className="font-display text-lg font-bold text-[#0F2447]">
                 Related Partner Guides
               </h2>
-              <a
-                href="/guides"
-                onClick={(e) => {
-                  e.preventDefault();
-                  onNavigate('/guides');
-                }}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F2447] hover:text-[#EA580C]"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>All 8 Guides</span>
-              </a>
+              <div className="flex flex-wrap items-center gap-4">
+                <a
+                  href="/locations"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/locations');
+                  }}
+                  className="text-xs font-semibold text-[#0B5ED7] hover:underline"
+                >
+                  Pan-India Territory Directory
+                </a>
+                <a
+                  href="/guides"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/guides');
+                  }}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F2447] hover:text-[#EA580C]"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>All 8 Guides</span>
+                </a>
+              </div>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {related.map((rel) => (
@@ -206,7 +218,7 @@ export const GuidesView: React.FC<GuidesViewProps> = ({ route, onNavigate }) => 
             PAN-INDIA FMCG KNOWLEDGE HUB
           </p>
           <h1 className="font-display text-3xl sm:text-4xl font-bold text-balance">
-            FMCG Dealership, Distributorship &amp; C&amp;F Partner Guides
+            FMCG Partner Guides — Dealership, Distributorship &amp; Logistics Resources
           </h1>
           <p className="text-sm sm:text-base text-slate-200 max-w-3xl leading-relaxed">
             Practical, transparent educational guides covering channel eligibility, warehousing,
@@ -266,6 +278,50 @@ export const GuidesView: React.FC<GuidesViewProps> = ({ route, onNavigate }) => 
             </article>
           ))}
         </div>
+
+        <section className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <h2 className="font-display text-lg font-bold text-[#0F2447]">
+              Ready to Explore Opportunities or Verify Territory Coverage?
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-600">
+              Move directly from research to application, compare godown norms, or browse mapped
+              Indian states and districts.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2.5 shrink-0">
+            <a
+              href="/investment"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('/investment');
+              }}
+              className="px-4 py-2 bg-white border border-slate-300 text-xs font-semibold text-[#0F2447] rounded-lg hover:bg-slate-50"
+            >
+              Compare Investment Norms
+            </a>
+            <a
+              href="/locations"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('/locations');
+              }}
+              className="px-4 py-2 bg-white border border-slate-300 text-xs font-semibold text-[#0F2447] rounded-lg hover:bg-slate-50"
+            >
+              Pan-India Coverage
+            </a>
+            <a
+              href="/opportunities/dealership"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('/opportunities/dealership');
+              }}
+              className="px-4 py-2 bg-[#0F2447] text-white text-xs font-semibold rounded-lg hover:bg-[#173566]"
+            >
+              Apply for Dealership
+            </a>
+          </div>
+        </section>
       </div>
     </div>
   );

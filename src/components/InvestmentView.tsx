@@ -41,7 +41,7 @@ export const InvestmentView: React.FC<InvestmentViewProps> = ({ investments, onN
             COMMERCIAL &amp; INFRASTRUCTURE NORMS
           </p>
           <h1 className="font-display text-3xl sm:text-4xl font-bold mb-3 text-balance">
-            Investment &amp; Commercial Norms Overview
+            FMCG Distribution Business — Indicative Investment &amp; Infrastructure Norms
           </h1>
           <p className="text-sm text-slate-200 max-w-2xl leading-relaxed">
             Review indicative infrastructure, storage, logistics, and KYC documentation standards
@@ -205,6 +205,77 @@ export const InvestmentView: React.FC<InvestmentViewProps> = ({ investments, onN
             </table>
           </div>
         </div>
+
+        {/* Capital Planning Factors & Commercial Clarifications */}
+        <section className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-5">
+          <div>
+            <h2 className="font-display text-xl font-bold text-[#0F2447]">
+              Capital Planning Factors &amp; Commercial Clarifications
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-600 mt-1">
+              Understand how working capital, storage readiness, and compliance documentation affect
+              your channel tier evaluation before submitting an online application.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5 text-sm">
+            <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-1.5">
+              <h3 className="font-display font-bold text-[#0F2447]">
+                1. City Tier &amp; Territory Scale
+              </h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Indicative opening stock values and godown dimensions vary between metro corridors,
+                tier-2 towns, and multi-district rural clusters. Check district coverage in our{' '}
+                <a
+                  href="/locations"
+                  onClick={(e) => handleLink(e, '/locations')}
+                  className="font-semibold text-[#0B5ED7] hover:underline"
+                >
+                  Pan-India Territory Directory
+                </a>
+                .
+              </p>
+            </div>
+            <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-1.5">
+              <h3 className="font-display font-bold text-[#0F2447]">
+                2. Deposit Terms &amp; Written Contracts
+              </h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Security deposit rules, billing cycles, and handling margins are never auto-fixed
+                online—all final commercial figures require formal review under the{' '}
+                <a
+                  href="/process"
+                  onClick={(e) => handleLink(e, '/process')}
+                  className="font-semibold text-[#0B5ED7] hover:underline"
+                >
+                  9-stage onboarding process
+                </a>
+                .
+              </p>
+            </div>
+            <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-1.5">
+              <h3 className="font-display font-bold text-[#0F2447]">
+                3. Dealership vs Distributorship Cost
+              </h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Compare shop-led retail dealership vs beat-based kirana distributorship before
+                applying in our{' '}
+                <a
+                  href="/guides/independence-fmcg-franchise-vs-dealership-vs-distributorship"
+                  onClick={(e) =>
+                    handleLink(
+                      e,
+                      '/guides/independence-fmcg-franchise-vs-dealership-vs-distributorship'
+                    )
+                  }
+                  className="font-semibold text-[#0B5ED7] hover:underline"
+                >
+                  Franchise vs Dealership vs Distributorship guide
+                </a>
+                .
+              </p>
+            </div>
+          </div>
+        </section>
       </div>
     </div>
   );
