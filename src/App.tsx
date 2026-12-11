@@ -1,21 +1,48 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
-import { AboutView } from './components/AboutView';
-import { AdminDashboardView } from './components/AdminDashboardView';
-import { ContactView } from './components/ContactView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Footer } from './components/Footer';
-import { GuidesView } from './components/GuidesView';
 import { Header } from './components/Header';
 import { HomeView } from './components/HomeView';
-import { InvestmentView } from './components/InvestmentView';
-import { LegalView } from './components/LegalView';
-import { LocationsView } from './components/LocationsView';
-import { NotFoundView } from './components/NotFoundView';
-import { OpportunityApplicationView } from './components/OpportunityApplicationView';
-import { ProcessView } from './components/ProcessView';
-import { ProductsView } from './components/ProductsView';
-import { TrackView } from './components/TrackView';
+
+const AboutView = lazy(() =>
+  import('./components/AboutView').then((m) => ({ default: m.AboutView }))
+);
+const AdminDashboardView = lazy(() =>
+  import('./components/AdminDashboardView').then((m) => ({ default: m.AdminDashboardView }))
+);
+const ContactView = lazy(() =>
+  import('./components/ContactView').then((m) => ({ default: m.ContactView }))
+);
+const GuidesView = lazy(() =>
+  import('./components/GuidesView').then((m) => ({ default: m.GuidesView }))
+);
+const InvestmentView = lazy(() =>
+  import('./components/InvestmentView').then((m) => ({ default: m.InvestmentView }))
+);
+const LegalView = lazy(() =>
+  import('./components/LegalView').then((m) => ({ default: m.LegalView }))
+);
+const LocationsView = lazy(() =>
+  import('./components/LocationsView').then((m) => ({ default: m.LocationsView }))
+);
+const NotFoundView = lazy(() =>
+  import('./components/NotFoundView').then((m) => ({ default: m.NotFoundView }))
+);
+const OpportunityApplicationView = lazy(() =>
+  import('./components/OpportunityApplicationView').then((m) => ({
+    default: m.OpportunityApplicationView,
+  }))
+);
+const ProcessView = lazy(() =>
+  import('./components/ProcessView').then((m) => ({ default: m.ProcessView }))
+);
+const ProductsView = lazy(() =>
+  import('./components/ProductsView').then((m) => ({ default: m.ProductsView }))
+);
+const TrackView = lazy(() =>
+  import('./components/TrackView').then((m) => ({ default: m.TrackView }))
+);
 import {
   DEFAULT_INVESTMENT_SETTINGS,
   DEFAULT_PRODUCT_CATEGORIES,
@@ -318,7 +345,15 @@ export default function App() {
           companyName={settings.companyName}
         />
         <main id="main-content" className="flex-1">
-          {renderView()}
+          <Suspense
+            fallback={
+              <div className="max-w-[1360px] mx-auto px-4 sm:px-6 py-16 text-center text-sm text-slate-600">
+                Loading...
+              </div>
+            }
+          >
+            {renderView()}
+          </Suspense>
         </main>
         <Footer settings={settings} onNavigate={navigate} />
       </div>
